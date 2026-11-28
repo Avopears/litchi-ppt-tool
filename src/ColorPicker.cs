@@ -162,6 +162,11 @@ namespace PptSelectionExport
     /// The text box of every field in the add-in's windows. Ctrl+A selects all of its text: a plain
     /// Windows edit control does not do that by itself here. (It does in the installer, which
     /// turns on visual styles and so gets the newer control; an add-in inside PowerPoint does not.)
+    /// Ctrl+Backspace deletes the word before the caret, and the other Ctrl+letters, which mean
+    /// nothing to a one-line field, are ignored quietly: the plain edit control answers each of them
+    /// (Ctrl+S, Ctrl+B, Ctrl+D... the keys a PowerPoint user presses from habit), and Ctrl+X with
+    /// nothing selected, with the Windows "ding", and puts Ctrl+Backspace in the text as an
+    /// invisible character. Typing past MaxLength still dings: that tells the field is full.
     /// </summary>
     internal sealed class SelectAllTextBox : TextBox
     {
@@ -177,13 +182,32 @@ namespace PptSelectionExport
 
         protected override void WndProc(ref Message m)
         {
-            // the same key when it arrives as a character (0x01) instead: select, and do not pass it on to beep
-            if (m.Msg == 0x0102 /* WM_CHAR */ && m.WParam.ToInt64() == 1)
+            if (m.Msg == 0x0102 /* WM_CHAR */)
             {
-                SelectAll();
-                return;
+                int c = (int)m.WParam.ToInt64();
+                if (c == 0x01) { SelectAll(); return; }                     // Ctrl+A arriving as a character
+                if (c == 0x7F) { DeleteWordBefore(); return; }              // Ctrl+Backspace
+                if (c == 0x18 && SelectionLength == 0) return;               // Ctrl+X with nothing to cut
+                // Backspace, and copy, paste, cut and undo, which the edit control does itself, go on
+                if (c < 0x20 && c != 0x08 && c != 0x03 && c != 0x16 && c != 0x18 && c != 0x1A) return;
             }
             base.WndProc(ref m);
+        }
+
+        /// <summary>Deletes the selection or, when there is none, the word before the caret (and the spaces after it).</summary>
+        internal void DeleteWordBefore()
+        {
+            if (ReadOnly) return;
+            if (SelectionLength == 0)
+            {
+                string text = Text;
+                int end = SelectionStart, start = end;
+                while (start > 0 && char.IsWhiteSpace(text[start - 1])) start--;
+                while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
+                if (start == end) return;
+                Select(start, end - start);
+            }
+            SelectedText = "";
         }
     }
 
