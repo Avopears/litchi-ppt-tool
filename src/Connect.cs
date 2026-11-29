@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.8.1.0")]
-[assembly: AssemblyFileVersion("1.8.1.0")]
+[assembly: AssemblyVersion("1.9.6.0")]
+[assembly: AssemblyFileVersion("1.9.6.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -47,6 +47,7 @@ namespace PptSelectionExport
         private static readonly int[] DpiChoices = { 96, 150, 200, 300, 600 };
 
         private PowerPoint.Application _app;
+        private readonly FontCatalog _fontCatalog = new FontCatalog();
         private Office.IRibbonUI _ribbon;
         private Settings _settings = Settings.Load();
 
@@ -66,6 +67,7 @@ namespace PptSelectionExport
 
         public void OnDisconnection(ext_DisconnectMode RemoveMode, ref Array custom)
         {
+            Microsoft.Win32.SystemEvents.InstalledFontsChanged -= _fontCatalog.Invalidate;
             _ribbon = null;
             _app = null;
             GC.Collect();
@@ -87,7 +89,13 @@ namespace PptSelectionExport
             return Regex.Replace(xml, @"\{\{([a-z.]+)\}\}", m => SecurityElement.Escape(Strings.T(m.Groups[1].Value)));
         }
 
-        public void OnRibbonLoad(Office.IRibbonUI ribbon) { _ribbon = ribbon; }
+        public void OnRibbonLoad(Office.IRibbonUI ribbon)
+        {
+            if (_ribbon == null)
+                Microsoft.Win32.SystemEvents.InstalledFontsChanged += _fontCatalog.Invalidate;
+            _ribbon = ribbon;
+            _fontCatalog.GetNamesAsync();
+        }
 
         public object GetImage(Office.IRibbonControl control)
         {
@@ -112,6 +120,11 @@ namespace PptSelectionExport
                     case "btnMatrixLayout": bmp = Icons.MatrixLayoutGlyph(16); break;
                     case "btnMatrixCut": bmp = Icons.MatrixCutGlyph(16); break;
                     case "grpMatrix": bmp = Icons.MatrixLayoutGlyph(32); break;
+                    case "grpCornersFont": bmp = Icons.MatchCorners(32); break;
+                    case "btnMatchCorners": bmp = Icons.MatchCorners(16); break;
+                    case "mnuFont": bmp = Icons.FontGlyph(false, 16); break;
+                    case "galFontSize": bmp = Icons.FontGlyph(true, 16); break;
+                    case "galCornerRadius": bmp = Icons.CornerRadius(16); break;
                     case "tglTransparent": bmp = Icons.Checker(32); break;
                     case "tglColor": bmp = Icons.Swatch(_settings.Color, 32); break;
                     case "btnMoreColors": bmp = Icons.Palette(16); break;
@@ -342,6 +355,209 @@ namespace PptSelectionExport
                     _settings.ImageJpeg = jpeg;
                 }
                 return path;
+            }
+        }
+
+        // ------------------------------------------------------------ corners and font
+
+        private static readonly float[] CornerRadii = { 0, 2, 4, 6, 8, 12, 16 };
+
+        public int GetRadiusCount(Office.IRibbonControl control) { return CornerRadii.Length; }
+        public string GetRadiusId(Office.IRibbonControl control, int index) { return "radius" + index; }
+        public string GetRadiusLabel(Office.IRibbonControl control, int index) { return StyleTools.FormatWeight(CornerRadii[index]); }
+
+        public object GetRadiusImage(Office.IRibbonControl control, int index)
+        {
+            try
+            {
+                using (Bitmap bmp = Icons.RadiusSample(CornerRadii[index])) return Icons.ToPictureDisp(bmp);
+            }
+            catch { return null; }
+        }
+
+        public void OnRadiusPicked(Office.IRibbonControl control, string selectedId, int selectedIndex)
+        {
+            if (selectedIndex >= 0 && selectedIndex < CornerRadii.Length)
+                ApplyCorners(false, CornerRadii[selectedIndex]);
+        }
+
+        /// <summary>"Custom Radius…" under the list, and "Match Corners".</summary>
+        public void OnCorners(Office.IRibbonControl control)
+        {
+            ApplyCorners(control.Id == "btnMatchCorners", null);
+        }
+
+        /// <param name="match">Give every rounded rectangle the radius of the first one selected.</param>
+        /// <param name="preset">The radius picked in the list; null asks for one.</param>
+        private void ApplyCorners(bool match, float? preset)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                string selectionTip = match ? "corner.selecttwo" : "corner.select";
+                PowerPoint.DocumentWindow win;
+                PowerPoint.Selection sel;
+                bool isChild;
+                var range = SelectedShapes(owner, "corner.title", "msg.shape.nowindow", selectionTip, out win, out sel, out isChild);
+                if (range == null) return;
+
+                var corners = new CornerSelection(range, !match);
+                if (corners.Count < (match ? 2 : 1))
+                {
+                    Info(owner, Strings.T(selectionTip), "corner.title");
+                    return;
+                }
+
+                float radius = preset ?? corners.FirstRadius;
+                if (!match && !preset.HasValue)
+                {
+                    float max = corners.MaximumRadius;
+                    using (var dlg = new NumberForm(Strings.T("corner.title"), Strings.T("corner.caption"),
+                                                    Strings.T("corner.hint", NumberForm.Format((float)Math.Floor(max * 100) / 100)),
+                                                    0f, max, 1f, Math.Min(radius, max), owner))
+                    {
+                        if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+                        radius = dlg.Value;
+                    }
+                }
+                float applied = corners.Apply(radius, StartUndoEntry);
+                if (applied < radius - 0.005f)
+                    Info(owner, Strings.T("corner.limited", NumberForm.Format(radius), NumberForm.Format(applied)), "corner.title");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("corner.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>The selection a font command works on, after saying why when there is none.</summary>
+        private PowerPoint.Selection FontSelection(IWin32Window owner, string titleKey, out TextSelection.Target target)
+        {
+            target = TextSelection.Target.None;
+            PowerPoint.Selection selection = null;
+            try { selection = _app.ActiveWindow.Selection; }
+            catch (COMException) { }
+            if (selection != null) target = TextSelection.Classify(_app, selection);
+            if (target == TextSelection.Target.None) Info(owner, Strings.T("font.select"), titleKey);
+            else if (target == TextSelection.Target.PowerPoint) OpenFontDialog();
+            return target == TextSelection.Target.Text ? selection : null;
+        }
+
+        /// <summary>PowerPoint's own Font window: for charts and SmartArt, and for separate Latin and Asian fonts.</summary>
+        private void OpenFontDialog()
+        {
+            try
+            {
+                if (_app.CommandBars.GetEnabledMso("FontDialogPowerPoint")) _app.CommandBars.ExecuteMso("FontDialogPowerPoint");
+            }
+            catch (COMException) { }
+        }
+
+        /// <summary>"Font" is a drop-down menu (so that the ribbon draws its arrow) whose list is the add-in's own.</summary>
+        public string GetFontMenu(Office.IRibbonControl control)
+        {
+            return RibbonPopup.FromMenu(OpenFontList);
+        }
+
+        private void OpenFontList()
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                // The list opens whatever is selected, as the ribbon's own lists do; what is selected
+                // is looked at when a font is chosen (ApplyTypeface says so if it is nothing with text).
+                PowerPoint.Selection selection = null;
+                try { selection = _app.ActiveWindow.Selection; }
+                catch (COMException) { }
+                var picker = new TypefacePicker(_fontCatalog.GetNamesAsync(), selection != null ? CurrentTypeface(selection) : null,
+                                                _settings.RecentFonts, ApplyTypeface, OpenFontDialog);
+                picker.Open(owner);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("font.label"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>What the font list calls when a font is chosen: the selection may have changed since the list opened.</summary>
+        private void ApplyTypeface(TypefaceName face)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                TextSelection.Target target;
+                PowerPoint.Selection selection = FontSelection(owner, "font.label", out target);
+                if (selection == null) return;
+                if (!TextFontTools.TryApply(selection, face, StartUndoEntry)) { OpenFontDialog(); return; }
+                _settings.AddRecentFont(face.Name);
+                _settings.Save();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("font.label"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>The font of the selected text, to mark it in the list: its Latin font, else its Asian font; null for a theme font.</summary>
+        private static string CurrentTypeface(PowerPoint.Selection selection)
+        {
+            try
+            {
+                Office.TextRange2 text;
+                if (selection.Type == PowerPoint.PpSelectionType.ppSelectionText) text = selection.TextRange2;
+                else if (selection.Type == PowerPoint.PpSelectionType.ppSelectionShapes)
+                {
+                    // not worth walking a whole selection just to mark a line in the list
+                    var range = selection.HasChildShapeRange ? selection.ChildShapeRange : selection.ShapeRange;
+                    if (range.Count != 1 || range[1].HasTextFrame != Office.MsoTriState.msoTrue) return null;
+                    text = range[1].TextFrame2.TextRange;
+                }
+                else return null;
+                foreach (string name in new[] { text.Font.NameAscii, text.Font.NameFarEast })
+                    if (!string.IsNullOrEmpty(name) && name[0] != '+') return name;
+                return null;
+            }
+            catch (COMException) { return null; }
+        }
+
+        public int GetFontSizeCount(Office.IRibbonControl control) { return TextSizeTools.Sizes.Length; }
+        public string GetFontSizeId(Office.IRibbonControl control, int index) { return "size" + index; }
+        public string GetFontSizeLabel(Office.IRibbonControl control, int index) { return NumberForm.Format(TextSizeTools.Sizes[index]); }
+
+        public void OnFontSizePicked(Office.IRibbonControl control, string selectedId, int selectedIndex)
+        {
+            if (selectedIndex >= 0 && selectedIndex < TextSizeTools.Sizes.Length) ApplyFontSize(TextSizeTools.Sizes[selectedIndex]);
+        }
+
+        /// <summary>"More Sizes…" under the list.</summary>
+        public void OnFontSizeMore(Office.IRibbonControl control)
+        {
+            ApplyFontSize(null);
+        }
+
+        /// <param name="points">The size picked in the list; null asks for one.</param>
+        private void ApplyFontSize(float? points)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                TextSelection.Target target;
+                PowerPoint.Selection selection = FontSelection(owner, "fontsize.label", out target);
+                if (selection == null) return;
+                if (!points.HasValue)
+                {
+                    using (var dlg = new NumberForm(Strings.T("fontsize.title"), Strings.T("fontsize.caption"), Strings.T("fontsize.hint"),
+                                                    TextSizeTools.MinSize, TextSizeTools.MaxSize, 1f, TextSizeTools.CurrentSize(selection), owner))
+                    {
+                        if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+                        points = (float)Math.Round(dlg.Value * 10) / 10;       // PowerPoint keeps tenths of a point
+                    }
+                }
+                if (!TextSizeTools.TryApply(selection, points.Value, StartUndoEntry)) OpenFontDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("fontsize.label"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -806,10 +1022,11 @@ namespace PptSelectionExport
                 case "btnOutlineMore": PickStyleColor(true); break;
                 case "btnWeightMore":
                     IWin32Window owner = Owner();
-                    using (var dlg = new WeightForm(_settings.OutlineWeight, owner))
+                    using (var dlg = new NumberForm(Strings.T("weight.title"), Strings.T("weight.caption"), Strings.T("weight.hint"),
+                                                    StyleTools.MinWeight, StyleTools.MaxWeight, 0.25f, _settings.OutlineWeight, owner))
                     {
                         if (dlg.ShowDialog(owner) != DialogResult.OK) return;
-                        ApplyWeight(dlg.Weight);
+                        ApplyWeight((float)Math.Round(dlg.Value, 2));
                     }
                     break;
             }

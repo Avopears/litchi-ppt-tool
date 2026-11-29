@@ -152,6 +152,31 @@
                      screentip="{{style.cap.tip}}" supertip="{{style.cap.super}}" />
           </box>
         </group>
+        <!-- corner radius in points for rectangles of any size; typeface and size of the selected text -->
+        <group id="grpCornersFont" label="{{grp.cornersfont}}" getImage="GetImage">
+          <box id="boxCornerActions" boxStyle="horizontal">
+            <gallery id="galCornerRadius" label="{{corner.label}}" getImage="GetImage" columns="1" itemWidth="66" itemHeight="18"
+                     showItemLabel="true" getItemCount="GetRadiusCount" getItemID="GetRadiusId" getItemImage="GetRadiusImage"
+                     getItemLabel="GetRadiusLabel" onAction="OnRadiusPicked"
+                     screentip="{{corner.tip}}" supertip="{{corner.super}}">
+              <button id="btnRadiusMore" label="{{corner.more}}" onAction="OnCorners" />
+            </gallery>
+            <button id="btnMatchCorners" label="{{corner.match.label}}" getImage="GetImage" onAction="OnCorners"
+                    screentip="{{corner.match.tip}}" supertip="{{corner.match.super}}" />
+          </box>
+          <box id="boxFontActions" boxStyle="horizontal">
+            <!-- a drop-down menu so that Office draws its arrow; opening it shows the add-in's own searchable list instead -->
+            <dynamicMenu id="mnuFont" label="{{font.label}}" getImage="GetImage" getContent="GetFontMenu" invalidateContentOnDrop="true"
+                         screentip="{{font.label}}" supertip="{{font.super}}" />
+            <!-- four columns: Office sizes the cells from the numbers and keeps a minimum width that three columns leave partly empty -->
+            <gallery id="galFontSize" label="{{fontsize.label}}" getImage="GetImage" columns="4"
+                     showItemImage="false" showItemLabel="true" getItemCount="GetFontSizeCount" getItemID="GetFontSizeId"
+                     getItemLabel="GetFontSizeLabel" onAction="OnFontSizePicked"
+                     screentip="{{fontsize.label}}" supertip="{{fontsize.super}}">
+              <button id="btnFontSizeMore" label="{{fontsize.more}}" onAction="OnFontSizeMore" />
+            </gallery>
+          </box>
+        </group>
         <!-- rows and columns: lay the selected shapes out as a matrix, or cut one into a matrix of pieces -->
         <group id="grpMatrix" label="{{grp.matrix}}" getImage="GetImage">
           <button id="btnMatrixLayout" label="{{matrix.layout.label}}" getImage="GetImage" onAction="OnMatrixLayout"

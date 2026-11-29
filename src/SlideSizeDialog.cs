@@ -253,6 +253,7 @@ namespace PptSelectionExport
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (DialogKeys.Handle(this, e, _cancel)) return;
             if (e.KeyCode == Keys.Enter) { Accept(); e.Handled = e.SuppressKeyPress = true; }
             else if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; e.Handled = e.SuppressKeyPress = true; }
             base.OnKeyDown(e);

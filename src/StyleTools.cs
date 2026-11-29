@@ -162,6 +162,19 @@ namespace PptSelectionExport
             return true;
         }
 
+        /// <summary>"12", "10.5", "10,5", "12 pt" or "12 磅": the number, if it lies between min and max.</summary>
+        public static bool TryParsePoints(string text, float min, float max, out float points)
+        {
+            points = float.NaN;
+            if (text == null) return false;
+            string t = text.Trim().ToLowerInvariant().Replace("磅", "").Replace("pt", "").Replace(',', '.').Trim();
+            float v;
+            if (!float.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) return false;
+            if (float.IsNaN(v) || float.IsInfinity(v) || v < min || v > max) return false;
+            points = v;
+            return true;
+        }
+
         public static string FormatWeight(float points)
         {
             return points.ToString("0.##", CultureInfo.InvariantCulture) + (Strings.Chinese ? " 磅" : " pt");

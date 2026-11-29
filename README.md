@@ -10,6 +10,7 @@ It also has one-click **align and distribute** buttons (which can align to a cho
 leave connectors glued to their shapes), **rotate / flip**, **stacking order** and **boolean**
 (merge shapes) buttons,
 a **Style** group for the fill colour, outline colour, weight, dashes and cap type of the selected shapes,
+**Match Corners** for rounded rectangles of different sizes, font and font size controls,
 **Matrix Layout**, which arranges the selected objects in rows and columns, and **Matrix Cut**,
 which cuts one picture into rows and columns of pieces,
 **Slide Size** in centimetres (what is on the slides is scaled to fit),
@@ -39,7 +40,7 @@ Requirements: Windows, desktop PowerPoint from Microsoft 365 or Office 2019 / 20
 (32- or 64-bit). No administrator rights needed.
 
 1. Open the **[latest release](https://github.com/Avopears/litchi-ppt-tool/releases/latest)** and download
-   the installer under *Assets*. Its name carries the version, for example `Litchi-Setup-1.8.1.exe`.
+   the installer under *Assets*. Its name carries the version, for example `Litchi-Setup-1.9.6.exe`.
 2. Close PowerPoint and run the installer. You can keep the suggested location or pick your own folder.
 3. Start PowerPoint. The add-in's tab is called **Litchi** and sits right after **View**.
 
@@ -154,6 +155,20 @@ recently; *More Colors…* opens that picker, where you can also type a hex or R
   format back. That is why it only works for objects on a slide (not on a master, a layout or a
   notes page) and takes a moment for very large files. Nothing else about the shapes changes,
   their text included.
+
+### Corners and Font
+
+![The Style and Corners & Font groups](docs/corners-font.png)
+
+- **Corners**: select rounded rectangles and pick a radius in points by its preview, or choose **Custom Radius…** to type one. Rectangles of different sizes get corners of the same size; the radius can be at most half the shortest side in the selection. When only plain rectangles are selected, they become rounded rectangles.
+- **Match**: click the rounded rectangle whose corners you like, Shift-click the other rounded rectangles, then click Match. Wide, narrow and rotated rectangles all get the same radius in points; after stretching one, click again.
+- **Font** opens a searchable list of the installed fonts, each name shown in its own typeface, the ones used lately first. Search by the Chinese or English name; click a font or press Enter to apply it, press Esc or click elsewhere to close the list.
+  As in PowerPoint's own font box, a Chinese font changes all of the text, while a Latin font changes only the letters and digits and leaves Chinese characters in their font: choose the Chinese font first, then the Latin one.
+  **More Font Settings…** at the bottom opens PowerPoint's Font window (separate Latin and Asian fonts).
+- **Size**: the sizes of PowerPoint's own size box; a click applies one and changes nothing but the size. **More Sizes…** takes a value such as 10.5.
+- Font and size work on text, text boxes, shapes and whole tables, as one undo step; with a chart or SmartArt selected they open PowerPoint's Font window instead.
+
+![The font list: recent fonts first, every name in its own typeface](docs/font-list.png)
 
 ### Matrix
 
@@ -303,14 +318,17 @@ Add `align` to skip the export tests.
 | `src/ShapeTools.cs` | Rotate, flip, stacking order and the boolean operations |
 | `src/StyleTools.cs` | Fill colour, outline colour, weight and dashes |
 | `src/LineCaps.cs` | Cap type (set through a temporary copy of the presentation) |
+| `src/CornerTools.cs` | Match corners and set a radius in points (plain rectangles on their own become rounded ones) |
+| `src/TextFontTools.cs`, `src/TextSizeTools.cs`, `src/FontCatalog.cs` | Font and size: Chinese and Latin fonts handled as PowerPoint's font box does; the installed fonts |
+| `src/RibbonPopup.cs`, `src/TypefacePicker.cs`, `src/ButtonHighlight.cs` | The font list that drops down from its ribbon button, looking and closing like the ribbon's own lists (pressed button, PowerPoint keeps its active look, a click elsewhere only closes it) |
 | `src/MatrixTools.cs`, `src/MatrixDialog.cs` | Matrix Layout and Matrix Cut; the window they share |
 | `src/SlideResizer.cs`, `src/SlideSizeDialog.cs` | Slide Size: changes the size and scales the content by one factor; its window |
 | `src/Slimmer.cs`, `src/SlimDialog.cs` | Slim Down: measures how large each picture is shown, resamples and re-encodes it, rewrites the package; its window |
-| `src/ColorPicker.cs`, `src/WeightDialog.cs` | The colour picker; the "More Weights…" window |
+| `src/ColorPicker.cs`, `src/NumberDialog.cs` | The colour picker; the window that asks for one value in points (More Weights, Custom Radius, More Sizes) |
 | `src/Strings.cs` | All interface text, Chinese and English |
 | `src/Icons.cs`, `src/Settings.cs` | Ribbon icons drawn in code; remembered settings |
 | `installer/Setup.cs` | The exe installer / uninstaller |
-| `tests/TestHarness.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
+| `tests/TestHarness.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
 
 ### How it works
 

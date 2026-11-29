@@ -378,6 +378,7 @@ namespace PptSelectionExport
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (DialogKeys.Handle(this, e)) return;
             if (e.KeyCode == Keys.Enter)
             {
                 if (_save.Enabled) Save(); else StartOrCancel();

@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Office = Microsoft.Office.Core;
+using PowerPoint = Microsoft.Office.Interop.PowerPoint;
+
+namespace PptSelectionExport
+{
+    internal static class TextSizeTools
+    {
+        public const float MinSize = 1f, MaxSize = 4000f;
+
+        /// <summary>The sizes in the ribbon's list, in points: the same as in PowerPoint's own font size box.</summary>
+        public static readonly float[] Sizes = { 8, 9, 10, 10.5f, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96 };
+
+        private sealed class Change
+        {
+            public Office.Font2 Font;
+            public float Original;
+        }
+
+        /// <summary>Apply only the point size. False means the selection needs PowerPoint's own font command.</summary>
+        public static bool TryApply(PowerPoint.Selection selection, float points, Action startUndo)
+        {
+            if (!(points >= MinSize && points <= MaxSize)) return false;
+            var changes = new List<Change>();
+            bool supported = TextSelection.VisitFonts(selection, delegate(Office.Font2 font)
+            {
+                float original = font.Size;
+                if (original <= 0f) return false;
+                if (original != points) changes.Add(new Change { Font = font, Original = original });
+                return true;
+            });
+            if (!supported) return false;
+            if (changes.Count == 0) return true;
+            if (startUndo != null) startUndo();
+            int written = 0;
+            try
+            {
+                for (; written < changes.Count; written++) changes[written].Font.Size = points;
+            }
+            catch
+            {
+                while (written > 0)
+                {
+                    Change previous = changes[--written];
+                    try { previous.Font.Size = previous.Original; } catch { }
+                }
+                throw;
+            }
+            return true;
+        }
+
+        /// <summary>The size all of the selected text has, or NaN when it varies or cannot be read.</summary>
+        public static float CurrentSize(PowerPoint.Selection selection)
+        {
+            float size = float.NaN;
+            bool same = true;
+            bool read = TextSelection.VisitFonts(selection, delegate(Office.Font2 font)
+            {
+                float s = font.Size;
+                if (float.IsNaN(size)) size = s;
+                else if (s != size) same = false;
+                return same;        // stop at the first difference
+            });
+            return read && same && size > 0f ? size : float.NaN;
+        }
+    }
+
+    /// <summary>Read the exact font runs a text-format command may act on, including an insertion point.</summary>
+    internal static class TextSelection
+    {
+        /// <summary>What a font command can do with the current selection.</summary>
+        public enum Target
+        {
+            /// <summary>Nothing with text is selected.</summary>
+            None,
+            /// <summary>Text, text boxes, shapes or tables: the add-in changes the font itself.</summary>
+            Text,
+            /// <summary>A chart or SmartArt, which keeps its own selection inside: PowerPoint's Font window can.</summary>
+            PowerPoint
+        }
+
+        public static Target Classify(PowerPoint.Application app, PowerPoint.Selection selection)
+        {
+            if (VisitFonts(selection, delegate { return true; })) return Target.Text;
+            try
+            {
+                if (app.CommandBars.GetEnabledMso("FontDialogPowerPoint")) return Target.PowerPoint;
+            }
+            catch (COMException) { }
+            return Target.None;
+        }
+
+        public static bool VisitFonts(PowerPoint.Selection selection, Func<Office.Font2, bool> read)
+        {
+            if (selection == null) return false;
+            try
+            {
+                if (selection.Type == PowerPoint.PpSelectionType.ppSelectionText)
+                {
+                    // TextRange2 retains the user's precise character selection or insertion point.
+                    var range = selection.HasChildShapeRange ? selection.ChildShapeRange : selection.ShapeRange;
+                    if (range.Count != 1) return false;
+                    var host = range[1];
+                    if (host.HasTable == Office.MsoTriState.msoTrue)
+                    {
+                        // Even with several cells selected Office exposes just the active cell's text.
+                        List<PowerPoint.Cell> cells = SelectedCells(host.Table);
+                        if (cells.Count > 1)
+                        {
+                            foreach (PowerPoint.Cell cell in cells)
+                                if (!VisitRuns(cell.Shape.TextFrame2.TextRange, read)) return false;
+                            return true;
+                        }
+                    }
+                    return VisitRuns(selection.TextRange2, read);
+                }
+                else if (selection.Type == PowerPoint.PpSelectionType.ppSelectionShapes)
+                {
+                    bool found = false;
+                    var range = selection.HasChildShapeRange ? selection.ChildShapeRange : selection.ShapeRange;
+                    foreach (PowerPoint.Shape shape in StyleTools.Leaves(range))
+                    {
+                        // A chart or SmartArt may have its own selection inside.
+                        if (shape.HasChart == Office.MsoTriState.msoTrue || shape.HasSmartArt == Office.MsoTriState.msoTrue) return false;
+                        if (shape.HasTable == Office.MsoTriState.msoTrue)
+                        {
+                            // the whole table is selected: all of its cells
+                            PowerPoint.Table table = shape.Table;
+                            for (int row = 1; row <= table.Rows.Count; row++)
+                                for (int column = 1; column <= table.Columns.Count; column++)
+                                    if (!VisitRuns(table.Cell(row, column).Shape.TextFrame2.TextRange, read)) return false;
+                            found = true;
+                            continue;
+                        }
+                        if (shape.HasTextFrame != Office.MsoTriState.msoTrue) continue;
+                        if (!VisitRuns(shape.TextFrame2.TextRange, read)) return false;
+                        found = true;
+                    }
+                    return found;
+                }
+                else return false;
+            }
+            catch (COMException) { return false; }  // Unsupported selection. No changes have been made.
+        }
+
+        private static List<PowerPoint.Cell> SelectedCells(PowerPoint.Table table)
+        {
+            var cells = new List<PowerPoint.Cell>();
+            int rows = table.Rows.Count, columns = table.Columns.Count;
+            for (int row = 1; row <= rows; row++)
+                for (int column = 1; column <= columns; column++)
+                {
+                    PowerPoint.Cell cell = table.Cell(row, column);
+                    if (cell.Selected) cells.Add(cell);
+                }
+            return cells;
+        }
+
+        private static bool VisitRuns(Office.TextRange2 text, Func<Office.Font2, bool> read)
+        {
+            if (text == null) return false;
+            int length = text.Length;
+            int count = length == 0 ? 0 : text.get_Runs(-1, -1).Count;
+            if (length == 0 || count == 1) return read(text.Font);
+
+            // Reading the font of a mixed text range reports the properties of only its first run.
+            int first = text.Start, pastLast = first + length, next = first;
+            for (int i = 1; i <= count; i++)
+            {
+                Office.TextRange2 run = text.get_Runs(i, 1);
+                int start = Math.Max(first, run.Start);
+                int end = Math.Min(pastLast, run.Start + run.Length);
+                if (start != next || end <= start) return false;
+                if (!read(text.get_Characters(start - first + 1, end - start).Font)) return false;
+                next = end;
+            }
+            return next > first && next == pastLast;
+        }
+    }
+}

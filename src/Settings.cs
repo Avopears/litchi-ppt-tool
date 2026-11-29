@@ -45,6 +45,18 @@ namespace PptSelectionExport
         public readonly List<Color> RecentColors = new List<Color>();
         private const int MaxRecent = 12;
 
+        /// <summary>Fonts chosen in the font list, most recent first.</summary>
+        public readonly List<string> RecentFonts = new List<string>();
+        private const int MaxRecentFonts = 6;
+
+        public void AddRecentFont(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            RecentFonts.RemoveAll(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase));
+            RecentFonts.Insert(0, name);
+            if (RecentFonts.Count > MaxRecentFonts) RecentFonts.RemoveRange(MaxRecentFonts, RecentFonts.Count - MaxRecentFonts);
+        }
+
         public void AddRecent(Color c)
         {
             c = Color.FromArgb(255, c);
@@ -71,6 +83,10 @@ namespace PptSelectionExport
                         Color rc;
                         if (s.RecentColors.Count < MaxRecent && TryParseHex(hex, out rc)) s.RecentColors.Add(rc);
                     }
+                    var fonts = k.GetValue("RecentFonts") as string[];
+                    if (fonts != null)
+                        foreach (string font in fonts)
+                            if (!string.IsNullOrWhiteSpace(font) && s.RecentFonts.Count < MaxRecentFonts) s.RecentFonts.Add(font);
                     Color sc;
                     if (TryParseHex(Convert.ToString(k.GetValue("FillColor", ""), CultureInfo.InvariantCulture), out sc)) s.FillColor = sc;
                     if (TryParseHex(Convert.ToString(k.GetValue("OutlineColor", ""), CultureInfo.InvariantCulture), out sc)) s.OutlineColor = sc;
@@ -120,6 +136,7 @@ namespace PptSelectionExport
                     k.SetValue("ImageJpeg", ImageJpeg ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("AlignToObject", AlignToObject ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("RecentColors", string.Join(",", RecentColors.ConvertAll(ToHex).ToArray()), RegistryValueKind.String);
+                    k.SetValue("RecentFonts", RecentFonts.ToArray(), RegistryValueKind.MultiString);
                     k.SetValue("Color", ToHex(Color), RegistryValueKind.String);
                     k.SetValue("FillColor", ToHex(FillColor), RegistryValueKind.String);
                     k.SetValue("FillNone", FillNone ? 1 : 0, RegistryValueKind.DWord);

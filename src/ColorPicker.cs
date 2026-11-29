@@ -140,6 +140,8 @@ namespace PptSelectionExport
         public CloseButton()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            SetStyle(ControlStyles.Selectable, false);      // Esc closes the window; Tab never stops here
+            TabStop = false;
             AccessibleRole = AccessibleRole.PushButton;
         }
         protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -170,6 +172,14 @@ namespace PptSelectionExport
     /// </summary>
     internal sealed class SelectAllTextBox : TextBox
     {
+        private string _cue;
+
+        /// <summary>
+        /// Grey text shown while the box is empty ("Search fonts"). Drawn here: the plain edit control
+        /// that PowerPoint gives an add-in ignores EM_SETCUEBANNER.
+        /// </summary>
+        public string Cue { get { return _cue; } set { _cue = value; Invalidate(); } }
+
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == (Keys.Control | Keys.A))
@@ -192,6 +202,12 @@ namespace PptSelectionExport
                 if (c < 0x20 && c != 0x08 && c != 0x03 && c != 0x16 && c != 0x18 && c != 0x1A) return;
             }
             base.WndProc(ref m);
+            if (m.Msg == 0x000F /* WM_PAINT */ && !string.IsNullOrEmpty(_cue) && TextLength == 0)
+            {
+                using (Graphics g = CreateGraphics())
+                    TextRenderer.DrawText(g, _cue, Font, new Rectangle(1, 0, Width - 1, Height), Color.FromArgb(150, 150, 150),
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            }
         }
 
         /// <summary>Deletes the selection or, when there is none, the word before the caret (and the spaces after it).</summary>
@@ -211,7 +227,10 @@ namespace PptSelectionExport
         }
     }
 
-    /// <summary>A text box with a rounded border that turns accent-coloured when focused, with an optional prefix such as "#".</summary>
+    /// <summary>
+    /// A text box with a rounded border that turns accent-coloured when focused, with an optional prefix such as "#".
+    /// The frame itself never takes the focus, so Tab goes straight into the text box (with its text selected, ready to be typed over).
+    /// </summary>
     internal sealed class FieldBox : Control
     {
         public readonly TextBox Box = new SelectAllTextBox();
@@ -220,17 +239,29 @@ namespace PptSelectionExport
         public FieldBox()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false;
             BackColor = Color.White;
             Cursor = Cursors.IBeam;
             Box.BorderStyle = BorderStyle.None;
             Box.BackColor = Color.White;
             Box.ForeColor = Look.Text;
-            Box.GotFocus += delegate { Invalidate(); };
+            Box.GotFocus += delegate
+            {
+                // reached with the keyboard (not a click inside the text): select all, as Windows dialogs do
+                if (Control.MouseButtons == MouseButtons.None) Box.SelectAll();
+                Invalidate();
+            };
             Box.LostFocus += delegate { Invalidate(); };
             Controls.Add(Box);
         }
 
         public string Prefix { get { return _prefix; } set { _prefix = value ?? ""; Place(); Invalidate(); } }
+
+        private bool _searchGlyph;
+
+        /// <summary>A magnifying glass in front of the text, for a search field.</summary>
+        public bool SearchGlyph { get { return _searchGlyph; } set { _searchGlyph = value; Place(); Invalidate(); } }
 
         protected override void OnFontChanged(EventArgs e) { Box.Font = Font; Place(); base.OnFontChanged(e); }
         protected override void OnResize(EventArgs e) { Place(); base.OnResize(e); }
@@ -238,7 +269,11 @@ namespace PptSelectionExport
 
         private int PrefixWidth
         {
-            get { return _prefix.Length == 0 ? 0 : TextRenderer.MeasureText(_prefix, Font, Size.Empty, TextFormatFlags.NoPadding).Width + Look.S(3); }
+            get
+            {
+                if (_searchGlyph) return Look.S(22);
+                return _prefix.Length == 0 ? 0 : TextRenderer.MeasureText(_prefix, Font, Size.Empty, TextFormatFlags.NoPadding).Width + Look.S(3);
+            }
         }
 
         private void Place()
@@ -261,9 +296,50 @@ namespace PptSelectionExport
                 using (var b = new SolidBrush(Color.White)) g.FillPath(b, p);
                 using (var pen = new Pen(Box.Focused ? Look.Accent : Look.Border, Box.Focused ? Math.Max(1f, Look.Scale * 1.5f) : 1f)) g.DrawPath(pen, p);
             }
-            if (_prefix.Length > 0)
+            if (_searchGlyph)
+            {
+                // a lens and its handle, about the height of a capital letter
+                float r = Look.S(5), cx = Look.S(9) + r + 0.5f, cy = Height / 2f - Look.S(1);
+                using (var pen = new Pen(Look.TextSoft, Math.Max(1.2f, Look.Scale * 1.4f)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    g.DrawEllipse(pen, cx - r, cy - r, 2 * r, 2 * r);
+                    float d = r * 0.72f;
+                    g.DrawLine(pen, cx + d, cy + d, cx + d + Look.S(4), cy + d + Look.S(4));
+                }
+            }
+            else if (_prefix.Length > 0)
                 TextRenderer.DrawText(g, _prefix, Font, new Rectangle(Look.S(9), 0, PrefixWidth, Height), Look.TextSoft,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+    }
+
+    /// <summary>
+    /// Keys that move around a window of ours, for its OnKeyDown (the windows set KeyPreview). Usually
+    /// Windows Forms handles Tab itself, before the key reaches any control; this is for when the
+    /// message loop that runs the window does not give it the chance, and so Tab arrives as a plain key.
+    /// </summary>
+    internal static class DialogKeys
+    {
+        /// <summary>
+        /// Tab / Shift+Tab: the next / previous field or button. Enter while the Cancel button has the
+        /// focus cancels (anywhere else Enter stays the window's main action; Space presses a focused
+        /// button). True when the key has been dealt with.
+        /// </summary>
+        public static bool Handle(ContainerControl form, KeyEventArgs e, FlatButton cancel = null)
+        {
+            if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt)
+            {
+                form.SelectNextControl(form.ActiveControl, !e.Shift, true, true, true);
+                e.Handled = e.SuppressKeyPress = true;
+                return true;
+            }
+            if (cancel != null && e.KeyCode == Keys.Enter && e.Modifiers == Keys.None && form.ActiveControl == cancel)
+            {
+                cancel.PerformClick();
+                e.Handled = e.SuppressKeyPress = true;
+                return true;
+            }
+            return false;
         }
     }
 
@@ -471,6 +547,7 @@ namespace PptSelectionExport
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (DialogKeys.Handle(this, e, _cancel)) return;
             if (e.KeyCode == Keys.Enter) { DialogResult = DialogResult.OK; e.Handled = e.SuppressKeyPress = true; }
             else if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; e.Handled = e.SuppressKeyPress = true; }
             base.OnKeyDown(e);

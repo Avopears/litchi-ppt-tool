@@ -178,6 +178,50 @@ namespace PptSelectionExport
             { "cap.round", new[] { "圆", "Round" } },
             { "cap.flat", new[] { "平", "Flat" } },
 
+            // ---- ribbon: corner radius and font
+            { "grp.cornersfont", new[] { "圆角与字体", "Corners & Font" } },
+            { "corner.label", new[] { "圆角", "Corners" } },
+            { "corner.tip", new[] { "圆角半径", "Corner radius" } },
+            { "corner.super", new[] {
+                "给选中的圆角矩形设置同一个圆角半径（磅）：点预览立即生效，大小不同的矩形圆角也一样大。只选了普通矩形时，会把它们变成圆角矩形。半径最大是所选矩形最短边的一半。列表里没有想要的数值时，点“其他半径…”自己输入。",
+                "Gives the selected rounded rectangles one corner radius, in points: click a preview to apply it. Rectangles of different sizes get corners of the same size. When only plain rectangles are selected, they become rounded rectangles. The radius can be at most half the shortest side. Choose Custom Radius… to type a value that is not in the list." } },
+            { "corner.more", new[] { "其他半径…", "Custom Radius…" } },
+            { "corner.match.label", new[] { "匹配", "Match" } },
+            { "corner.match.tip", new[] { "匹配圆角", "Match Corners" } },
+            { "corner.match.super", new[] {
+                "让选中的圆角矩形都用第一个圆角矩形的圆角：先单击作参照的那个，再按住 Shift 单击其他的。按实际半径（磅）匹配，所以宽的、窄的、旋转过的矩形，圆角看起来都一样大。之后拉伸了某个矩形，再点一次就行。",
+                "Gives the selected rounded rectangles the corners of the first one: click the one to match, then Shift-click the others. The radius is matched in points, so wide, narrow and rotated rectangles all get corners of the same size. After stretching a rectangle, click again." } },
+            { "corner.title", new[] { "圆角半径", "Corner radius" } },
+            { "corner.caption", new[] { "半径（磅）", "Radius (points)" } },
+            { "corner.hint", new[] { "请输入 0 到 {0} 之间的数值（最短边的一半）", "Enter a value from 0 to {0} (half the shortest side)" } },
+            { "corner.select", new[] { "请先选中圆角矩形或矩形。", "Select rounded rectangles or rectangles first." } },
+            { "corner.selecttwo", new[] {
+                "请先单击作参照的圆角矩形，再按住 Shift 单击要匹配的其他圆角矩形。",
+                "Click the rounded rectangle to match first, then Shift-click the other rounded rectangles." } },
+            { "corner.limited", new[] {
+                "所选矩形中最短的边只放得下 {1} 磅的圆角（不是 {0} 磅），所以都设成了 {1} 磅。",
+                "The shortest side in the selection only fits a radius of {1} pt (not {0} pt), so all of them now have {1} pt." } },
+            { "font.label", new[] { "字体", "Font" } },
+            { "font.super", new[] {
+                "按名称搜索字体，单击即可用到选中的文字上；中文名、英文名都能搜，比如“雅黑”或“YaHei”。每个字体名都用它自己的字形显示，最近用过的排在最前面。\n\n和 PowerPoint 的字体框一样：选中文字体时，中文和英文一起改；选英文字体时只改英文和数字，中文保持原来的字体。所以通常先选中文字体，再选英文字体。",
+                "Search fonts by name and click one to apply it to the selected text; Chinese and English names both work. Every name is shown in its own typeface, and the fonts used lately come first.\n\nAs in PowerPoint's own font box, a Chinese font changes all of the text, while a Latin font changes only the letters and digits and leaves Chinese characters in their font. So choose the Chinese font first, then the Latin one." } },
+            { "font.search", new[] { "搜索字体", "Search fonts" } },
+            { "font.recent", new[] { "最近使用", "Recently used" } },
+            { "font.all", new[] { "全部字体", "All fonts" } },
+            { "font.loading", new[] { "正在读取字体…", "Loading fonts…" } },
+            { "font.empty", new[] { "没有找到这个字体", "No font matches" } },
+            { "font.unavailable", new[] { "读不到本机的字体，请用下面的“更多字体设置…”", "Fonts could not be read. Use More Font Settings… below." } },
+            { "font.more", new[] { "更多字体设置…", "More Font Settings…" } },
+            { "font.select", new[] { "请先选中文字、文本框、形状或表格。", "Select text, a text box, a shape or a table first." } },
+            { "fontsize.label", new[] { "字号", "Size" } },
+            { "fontsize.super", new[] {
+                "设置选中文字的字号（磅）：点数字立即生效。只改大小，粗细、颜色等其他格式不变。列表里没有想要的数值时，点“其他字号…”自己输入。",
+                "Sets the size of the selected text, in points: click a number to apply it. Only the size changes; bold, color and the rest stay as they are. Choose More Sizes… to type a value that is not in the list." } },
+            { "fontsize.more", new[] { "其他字号…", "More Sizes…" } },
+            { "fontsize.title", new[] { "字号", "Font size" } },
+            { "fontsize.caption", new[] { "字号（磅）", "Size (points)" } },
+            { "fontsize.hint", new[] { "请输入 1 到 4000 之间的数值，例如 10.5", "Enter a value from 1 to 4000, for example 10.5" } },
+
             // ---- ribbon: matrix layout and cut
             { "grp.matrix", new[] { "矩阵", "Matrix" } },
             { "matrix.layout.label", new[] { "矩阵布局", "Matrix Layout" } },

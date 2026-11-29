@@ -479,6 +479,99 @@ namespace PptSelectionExport
             }
         }
 
+        /// <summary>Two unequal rectangles with the same corner radius, aligned at the left edge.</summary>
+        public static Bitmap MatchCorners(int logical)
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(logical, out g, out s);
+            using (g)
+            using (var pen = new Pen(AlignRed, 1.4f))
+            using (var wide = RoundRect(new RectangleF(1.5f, 1.5f, 13f, 6.5f), 2.5f))
+            using (var narrow = RoundRect(new RectangleF(1.5f, 10f, 8.5f, 5f), 2.5f))
+            {
+                g.ScaleTransform(logical / 16f, logical / 16f);
+                g.DrawPath(pen, wide);
+                g.DrawPath(pen, narrow);
+            }
+            return bmp;
+        }
+
+        /// <summary>An enlarged corner with a dimension arrow from its centre to the curve.</summary>
+        public static Bitmap CornerRadius(int logical)
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(logical, out g, out s);
+            using (g)
+            using (var outline = new Pen(AlignRed, 1.6f))
+            using (var dimension = new Pen(AlignRed, 1f))
+            using (var red = new SolidBrush(AlignRed))
+            using (var corner = new GraphicsPath())
+            {
+                g.ScaleTransform(logical / 16f, logical / 16f);
+                corner.AddLine(2f, 15f, 2f, 10f);
+                corner.AddArc(2f, 2f, 16f, 16f, 180f, 90f);
+                corner.AddLine(10f, 2f, 15f, 2f);
+                g.DrawPath(outline, corner);
+                g.DrawLine(dimension, 10f, 10f, 5.3f, 5.3f);
+                g.FillPolygon(red, new[] { new PointF(4.4f, 4.4f), new PointF(8f, 5.8f), new PointF(5.8f, 8f) });
+                g.FillEllipse(red, 8.7f, 8.7f, 2.6f, 2.6f);
+            }
+            return bmp;
+        }
+
+        /// <summary>Aa for the typeface menu, or a capital with a vertical dimension arrow for the size menu.</summary>
+        public static Bitmap FontGlyph(bool size, int logical)
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(logical, out g, out s);
+            using (g)
+            using (var letter = new Pen(AlignRed, 1.65f) { LineJoin = LineJoin.Bevel })
+            {
+                g.ScaleTransform(logical / 16f, logical / 16f);
+                g.DrawLines(letter, new[] { new PointF(1f, 13.5f), new PointF(4.85f, 2.75f), new PointF(8.7f, 13.5f) });
+                g.DrawLine(letter, 2.35f, 9.7f, 7.35f, 9.7f);
+                if (size)
+                {
+                    using (var red = new SolidBrush(AlignRed))
+                        g.FillPolygon(red, new[] {
+                            new PointF(13f, 2f), new PointF(15.4f, 5.6f), new PointF(13.65f, 5.6f),
+                            new PointF(13.65f, 10.2f), new PointF(15.4f, 10.2f), new PointF(13f, 13.8f),
+                            new PointF(10.6f, 10.2f), new PointF(12.35f, 10.2f), new PointF(12.35f, 5.6f),
+                            new PointF(10.6f, 5.6f) });
+                }
+                else
+                {
+                    g.DrawEllipse(letter, 10f, 7.7f, 4.7f, 5.4f);
+                    g.DrawLine(letter, 14.7f, 7.3f, 14.7f, 13.5f);
+                }
+            }
+            return bmp;
+        }
+
+        /// <summary>The top of a common-size rectangle, cropped to show the two corners at a larger scale.</summary>
+        public static Bitmap RadiusSample(float points)
+        {
+            const int width = 66, height = 18;
+            int w = (int)Math.Round(width * Scale), h = (int)Math.Round(height * Scale);
+            var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            var rect = new RectangleF(3.5f, 2.5f, width - 7f, 32f);
+            float radius = Math.Max(0f, Math.Min(16f, points));
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (var outline = new Pen(AlignRed, 1.5f))
+            using (var tint = new SolidBrush(Color.FromArgb(30, AlignRed)))
+            using (var path = radius > 0f ? RoundRect(rect, radius) : new GraphicsPath())
+            {
+                if (radius == 0f) path.AddRectangle(rect);
+                g.ScaleTransform(w / (float)width, h / (float)height);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.SetClip(new RectangleF(0f, 0f, width, height - 2f));
+                g.FillPath(tint, path);
+                g.DrawPath(outline, path);
+            }
+            return bmp;
+        }
+
         /// <summary>Glyph of "matrix layout": three by three squares.</summary>
         public static Bitmap MatrixLayoutGlyph(int logical)
         {

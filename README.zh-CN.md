@@ -7,6 +7,7 @@
 范围是刚好包住它们的最小矩形，背景可以选透明或任意纯色。
 另外还有一键**对齐和分布**（可以以某个对象为参照，连接线不会被拉断）、**旋转 / 翻转**、**层次**（置于顶层 / 底层、上移 / 下移一层）和**布尔运算**按钮，
 直接改选中形状**填充颜色、轮廓颜色、粗细、虚线和线端类型**的“样式”分组，
+给不同大小的矩形**匹配圆角**、设置文字字体和字号，
 把选中的对象排成几行几列的**矩阵布局**、把一张图切成几行几列小块的**矩阵裁剪**，
 按厘米**设置幻灯片尺寸**（已有内容自动等比缩放），
 以及把图片压小、另存一份更小文件的 **PPT 瘦身**。
@@ -34,7 +35,7 @@
 不需要管理员权限。
 
 1. 打开 **[最新版 Release](https://github.com/Avopears/litchi-ppt-tool/releases/latest)**，在 *Assets* 里下载安装程序。
-   文件名带版本号，例如 `Litchi-Setup-1.8.1.exe`。
+   文件名带版本号，例如 `Litchi-Setup-1.9.6.exe`。
 2. 关闭 PowerPoint，运行安装程序。安装位置可以用默认的，也可以自己选文件夹。
 3. 打开 PowerPoint，插件的选项卡叫 **Litchi**，就在“视图”后面。
 
@@ -135,6 +136,20 @@
 - **线端**和其他几项不太一样：PowerPoint 没有给插件提供修改线端类型的接口，
   插件是先临时存一份演示文稿的副本、在副本里改好，再把格式套用回来。所以它只能用于普通幻灯片上的对象
   （母版、版式、备注页里的不行），文件特别大时要等一下；形状的其他格式和里面的文字都不会变。
+
+### 圆角与字体
+
+![“样式”和“圆角与字体”两组](docs/corners-font.png)
+
+- **圆角**：选中圆角矩形，在下拉列表里按预览选一个半径（磅），或点**其他半径…**输入数值。大小不同的矩形会得到一样大的圆角；半径最大是所选矩形最短边的一半。只选了普通矩形时，会把它们变成圆角矩形。
+- **匹配**：先单击圆角合适的那个矩形，再按住 Shift 单击其他圆角矩形，点“匹配”。宽的、窄的、旋转过的矩形都换成同样的实际半径；拉伸某个矩形后再点一次即可。
+- **字体**：打开一个可以搜索的字体列表，每个字体名都用它自己的字形显示，最近用过的排在最前面。中文名、英文名都能搜（比如“雅黑”或“YaHei”），单击或按 Enter 应用，Esc 或点别处关闭。
+  和 PowerPoint 的字体框一样，选中文字体时中文和英文一起改，选英文字体时只改英文和数字，所以通常先选中文字体、再选英文字体。
+  列表底部的**更多字体设置…**打开 PowerPoint 的“字体”窗口（可以分别设置中英文字体）。
+- **字号**：和 PowerPoint 字号框一样的磅值，点一下立即生效，只改大小；**其他字号…**可以输入 10.5 这样的数值。
+- 字体和字号对文字、文本框、形状和整张表格都有效，一次 Ctrl+Z 撤销整次修改；选中图表或 SmartArt 时会直接打开 PowerPoint 的“字体”窗口。
+
+![字体列表：最近使用的字体在最前面，每个名字都用它自己的字形显示](docs/font-list.png)
 
 ### 矩阵
 
@@ -246,14 +261,17 @@ powershell -ExecutionPolicy Bypass -File .\tests\run.ps1
 | `src/ShapeTools.cs` | 旋转、翻转、层次和布尔运算 |
 | `src/StyleTools.cs` | 填充颜色、轮廓颜色、粗细和虚线 |
 | `src/LineCaps.cs` | 线端类型（通过演示文稿的临时副本设置） |
+| `src/CornerTools.cs` | 匹配圆角和按磅设置半径（只选了普通矩形时把它们变成圆角矩形） |
+| `src/TextFontTools.cs`、`src/TextSizeTools.cs`、`src/FontCatalog.cs` | 字体和字号：和 PowerPoint 字体框一样区分中文字体和英文字体；读取本机字体 |
+| `src/RibbonPopup.cs`、`src/TypefacePicker.cs`、`src/ButtonHighlight.cs` | 从功能区按钮下拉出来的字体列表：外观和开关方式与功能区自带的下拉一致（按钮显示按下、PowerPoint 保持当前窗口的样子、点别处只关列表） |
 | `src/MatrixTools.cs`、`src/MatrixDialog.cs` | 矩阵布局和矩阵裁剪；两者共用的窗口 |
 | `src/SlideResizer.cs`、`src/SlideSizeDialog.cs` | 幻灯片尺寸：改尺寸并把已有内容按一个比例缩放；尺寸窗口 |
 | `src/Slimmer.cs`、`src/SlimDialog.cs` | PPT 瘦身：算出每张图片显示多大、缩小并重新编码、重写文件包；瘦身窗口 |
-| `src/ColorPicker.cs`、`src/WeightDialog.cs` | 取色窗口、“其他粗细…”窗口 |
+| `src/ColorPicker.cs`、`src/NumberDialog.cs` | 取色窗口；输入一个磅值的窗口（其他粗细、其他半径、其他字号） |
 | `src/Strings.cs` | 全部界面文字（中文和英文） |
 | `src/Icons.cs`、`src/Settings.cs` | 用代码画的图标、记住的设置 |
 | `installer/Setup.cs` | exe 安装 / 卸载程序 |
-| `tests/TestHarness.cs`、`tests/AlignTests.cs`、`tests/ShapeToolsTests.cs`、`tests/StyleTests.cs`、`tests/CapTests.cs`、`tests/MatrixTests.cs`、`tests/ResizeTests.cs`、`tests/SlimTests.cs` | 直接驱动 PowerPoint 的测试 |
+| `tests/TestHarness.cs`、`tests/AlignTests.cs`、`tests/ShapeToolsTests.cs`、`tests/StyleTests.cs`、`tests/CornerTests.cs`、`tests/TextSizeTests.cs`、`tests/TextFontTests.cs`、`tests/CapTests.cs`、`tests/MatrixTests.cs`、`tests/ResizeTests.cs`、`tests/SlimTests.cs` | 直接驱动 PowerPoint 的测试 |
 
 ### 实现原理
 
