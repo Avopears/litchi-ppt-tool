@@ -14,6 +14,7 @@ a **Style** group for the fill colour, outline colour, weight, dashes and cap ty
 **Matrix Layout**, which arranges the selected objects in rows and columns, and **Matrix Cut**,
 which cuts one picture into rows and columns of pieces,
 a **3D** group that turns objects about **their own** axes, sets their **thickness** and **height** and **stacks** them,
+**Continuous Scroll**, which scrolls the slides one under the other like a PDF reader,
 **Slide Size** in centimetres (what is on the slides is scaled to fit),
 and **Slim Down**, which compresses the pictures into a smaller copy of the presentation.
 
@@ -276,6 +277,25 @@ nothing that was on the slide ends up off it.
 - PowerPoint stores slide sizes in eighths of a point, so 16 cm is really 15.9985 cm (and is
   still shown as 16).
 
+### Continuous Scroll
+
+**Continuous Scroll** in the **Slide** group (click to turn it on or off) makes the mouse wheel in
+Normal view scroll the slides as a PDF reader does: one under the other, moving smoothly with the
+wheel, instead of jumping a whole slide at each notch.
+
+- The slide across the middle of the pane is the current one, and the thumbnails follow. You can
+  stop anywhere, also between two slides.
+- Click a slide, or press any key, and PowerPoint's own slide is back, ready to edit. A click on an
+  object selects it (on text, it puts the cursor there); the pointer stays where it is.
+- Ctrl+wheel still zooms; the wheel over the thumbnails or the notes, and in a slide show, works as before.
+- Zoomed in, the wheel goes through a slide and on into the next one.
+- With windows on several screens, the wheel scrolls the window under the pointer.
+- PowerPoint can show only one slide in its pane, so while you scroll the add-in lays a window of
+  its own over the pane, drawn from pictures of the slides: the current one copied from the screen,
+  the ones around it made in idle moments (quick drafts first, sharp ones once it stops). When it
+  stops close to where PowerPoint would show a slide, or when you click or type, that window goes
+  and the pane is PowerPoint's own again. The pictures take at most about 160 MB of memory.
+
 ### Slim Down
 
 **Slim Down** in the **File** group makes the pictures of the presentation smaller and saves the
@@ -380,6 +400,7 @@ Add `align` to skip the export tests.
 | `src/MatrixTools.cs`, `src/MatrixDialog.cs` | Matrix Layout and Matrix Cut; the window they share |
 | `src/ThreeDTools.cs`, `src/ThreeDDialog.cs` | 3D: PowerPoint's 3-D rotation as a matrix, turning about the object's own axes, thickness, height, stacking and the stacking order; the window for a thickness, height or gap |
 | `src/SlideResizer.cs`, `src/SlideSizeDialog.cs` | Slide Size: changes the size and scales the content by one factor; its window |
+| `src/ContinuousScroll.cs` | Continuous Scroll: takes the wheel over the slide pane and draws the slides one under the other in a window over it (smooth motion on a drawing thread, pictures made ahead, the pane handed back to PowerPoint, clicks passed on) |
 | `src/Slimmer.cs`, `src/SlimDialog.cs` | Slim Down: measures how large each picture is shown, resamples and re-encodes it, rewrites the package; its window |
 | `src/ColorPicker.cs`, `src/NumberDialog.cs` | The colour picker; the window that asks for one value in points (More Weights, Custom Radius, More Sizes) |
 | `src/Strings.cs` | All interface text, Chinese and English |

@@ -245,10 +245,12 @@
                     screentip="{{height.order}}" supertip="{{height.order.super}}" />
           </menu>
         </group>
-        <!-- the size of the slides -->
+        <!-- the size of the slides, and scrolling through them continuously in Normal view -->
         <group id="grpSlide" label="{{grp.slide}}">
           <button id="btnSlideSize" label="{{size.label}}" size="large" getImage="GetImage" onAction="OnSlideSize"
                   screentip="{{size.tip}}" supertip="{{size.super}}" />
+          <toggleButton id="tglContinuous" label="{{scroll.label}}" size="large" getImage="GetImage" getPressed="GetPressed"
+                        onAction="OnContinuousScroll" screentip="{{scroll.tip}}" supertip="{{scroll.super}}" />
         </group>
         <!-- tools for the whole file -->
         <group id="grpFile" label="{{grp.file}}">

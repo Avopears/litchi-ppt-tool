@@ -49,6 +49,8 @@ namespace PptSelectionExport
         public bool DepthKeepBottom = false;
         /// <summary>3-D "Stack with Gaps": the gap in points.</summary>
         public double StackGap = 10;
+        /// <summary>Continuous Scroll: the wheel moves the slides one under the other in Normal view.</summary>
+        public bool ContinuousScroll = false;
         /// <summary>Colours chosen in the colour picker, most recent first.</summary>
         public readonly List<Color> RecentColors = new List<Color>();
         private const int MaxRecent = 12;
@@ -126,6 +128,7 @@ namespace PptSelectionExport
                     if (double.TryParse(Convert.ToString(k.GetValue("SpinStep", "15"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out step)
                         && step >= 0.1 && step <= 180) s.SpinStep = step;
                     s.DepthKeepBottom = Convert.ToInt32(k.GetValue("DepthKeepBottom", 0), CultureInfo.InvariantCulture) != 0;
+                    s.ContinuousScroll = Convert.ToInt32(k.GetValue("ContinuousScroll", 0), CultureInfo.InvariantCulture) != 0;
                     if (double.TryParse(Convert.ToString(k.GetValue("StackGap", "10"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out gap)
                         && gap >= -ThreeDSelection.MaxHeight && gap <= ThreeDSelection.MaxHeight) s.StackGap = gap;
                     int dpi = Convert.ToInt32(k.GetValue("Dpi", 300), CultureInfo.InvariantCulture);
@@ -172,6 +175,7 @@ namespace PptSelectionExport
                     k.SetValue("CutRows", CutRows, RegistryValueKind.DWord);
                     k.SetValue("SpinStep", SpinStep.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                     k.SetValue("DepthKeepBottom", DepthKeepBottom ? 1 : 0, RegistryValueKind.DWord);
+                    k.SetValue("ContinuousScroll", ContinuousScroll ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("StackGap", StackGap.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                 }
             }

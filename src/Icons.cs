@@ -107,6 +107,33 @@ namespace PptSelectionExport
         }
 
         /// <summary>A sheet of paper being pressed together from above and below: "slim down", 32 logical pixels.</summary>
+        /// <summary>Large icon of Continuous Scroll: the bottom of one page and the top of the next, an arrow beside them.</summary>
+        public static Bitmap ContinuousPages()
+        {
+            Graphics g;
+            float s;
+            Bitmap bmp = Canvas(32, out g, out s);
+            using (g)
+            using (var page = new SolidBrush(Color.White))
+            using (var edge = new Pen(Color.FromArgb(120, 120, 120), 1.2f))
+            using (var red = new SolidBrush(AlignRed))
+            using (var redPen = new Pen(AlignRed, 2.2f) { StartCap = System.Drawing.Drawing2D.LineCap.Round })
+            using (var tint = new SolidBrush(Color.FromArgb(60, AlignRed)))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                // the end of one page, the gap, the start of the next
+                g.FillRectangle(page, 4, 2, 18, 11); g.DrawLines(edge, new[] { new PointF(4, 2), new PointF(4, 13), new PointF(22, 13), new PointF(22, 2) });
+                g.FillRectangle(tint, 7, 6, 12, 3);
+                g.FillRectangle(page, 4, 17, 18, 13); g.DrawLines(edge, new[] { new PointF(4, 30), new PointF(4, 17), new PointF(22, 17), new PointF(22, 30) });
+                g.FillRectangle(tint, 7, 21, 12, 3);
+                g.FillRectangle(tint, 7, 26, 8, 2);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.DrawLine(redPen, 27, 4, 27, 23);
+                g.FillPolygon(red, new[] { new PointF(23.4f, 21.5f), new PointF(30.6f, 21.5f), new PointF(27, 28.5f) });
+            }
+            return bmp;
+        }
+
         public static Bitmap Slim()
         {
             Graphics g; float s;

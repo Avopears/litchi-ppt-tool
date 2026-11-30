@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.10.0.0")]
-[assembly: AssemblyFileVersion("1.10.0.0")]
+[assembly: AssemblyVersion("1.11.0.0")]
+[assembly: AssemblyFileVersion("1.11.0.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -47,6 +47,7 @@ namespace PptSelectionExport
         private static readonly int[] DpiChoices = { 96, 150, 200, 300, 600 };
 
         private PowerPoint.Application _app;
+        private ContinuousScroll _scroll;
         private readonly FontCatalog _fontCatalog = new FontCatalog();
         private Office.IRibbonUI _ribbon;
         private Settings _settings = Settings.Load();
@@ -63,11 +64,13 @@ namespace PptSelectionExport
                 Strings.Chinese = Strings.IsChineseLcid(lcid);
             }
             catch { }
+            if (_settings.ContinuousScroll) SetContinuousScroll(true);
         }
 
         public void OnDisconnection(ext_DisconnectMode RemoveMode, ref Array custom)
         {
             Microsoft.Win32.SystemEvents.InstalledFontsChanged -= _fontCatalog.Invalidate;
+            if (_scroll != null) { _scroll.Dispose(); _scroll = null; }
             _ribbon = null;
             _app = null;
             GC.Collect();
@@ -117,6 +120,7 @@ namespace PptSelectionExport
                     case "btnImage": bmp = Icons.Document("PNG", Color.FromArgb(30, 136, 90)); break;
                     case "btnSlim": bmp = Icons.Slim(); break;
                     case "btnSlideSize": bmp = Icons.SlideSize(); break;
+                    case "tglContinuous": bmp = Icons.ContinuousPages(); break;
                     case "btnMatrixLayout": bmp = Icons.MatrixLayoutGlyph(16); break;
                     case "btnMatrixCut": bmp = Icons.MatrixCutGlyph(16); break;
                     case "grpMatrix": bmp = Icons.MatrixLayoutGlyph(32); break;
@@ -186,6 +190,7 @@ namespace PptSelectionExport
                 case "tglColor": return !_settings.Transparent;
                 case "chkOpenFolder": return _settings.OpenFolder;
                 case "tglAlignToObject": return _settings.AlignToObject;
+                case "tglContinuous": return _settings.ContinuousScroll;
             }
             return false;
         }
@@ -814,6 +819,29 @@ namespace PptSelectionExport
                     if (!objects.AsBefore()) objects.Restore();
                 }
             }
+        }
+
+        // ------------------------------------------------------------ continuous scroll
+
+        public void OnContinuousScroll(Office.IRibbonControl control, bool pressed)
+        {
+            _settings.ContinuousScroll = pressed;
+            _settings.Save();
+            SetContinuousScroll(pressed);
+        }
+
+        private void SetContinuousScroll(bool on)
+        {
+            try
+            {
+                if (on)
+                {
+                    if (_scroll == null) _scroll = new ContinuousScroll(_app);
+                    _scroll.Enable();
+                }
+                else if (_scroll != null) _scroll.Disable();
+            }
+            catch { }
         }
 
         /// <summary>The selection a font command works on, after saying why when there is none.</summary>

@@ -374,6 +374,11 @@ namespace PptSelectionExport
 
             // ---- ribbon: slide size
             { "grp.slide", new[] { "幻灯片", "Slide" } },
+            { "scroll.label", new[] { "连续翻页", "Continuous Scroll" } },
+            { "scroll.tip", new[] { "像 PDF 一样连续滚动幻灯片", "Scroll through the slides like a PDF" } },
+            { "scroll.super", new[] {
+                "打开后，在幻灯片编辑区滚动鼠标滚轮，各页像 PDF 阅读器的连续模式一样连成一条平滑移动，上一页的底部和下一页的顶部同时看得到；哪页越过中线，哪页就成为当前页。松开滚轮后停在这一页，可以直接编辑。\n\n按住 Ctrl 滚动仍是缩放。滚动的过程中看到的是各页的图像，停下来后才是 PowerPoint 真正可编辑的页面。这是试验功能，再点一次关闭。",
+                "When on, the wheel over the slide pane moves the slides smoothly one under the other, as in a PDF reader's continuous mode: the bottom of one slide and the top of the next show together, and the slide across the middle line becomes the current one. When the wheel stops, that slide is ready for editing.\n\nCtrl with the wheel still zooms. While scrolling you see pictures of the slides; once it stops it is PowerPoint's own pane again. An experiment: click again to turn it off." } },
             { "size.label", new[] { "设置尺寸", "Slide Size" } },
             { "size.tip", new[] { "设置幻灯片尺寸（厘米）", "Set the slide size (in centimetres)" } },
             { "size.super", new[] {
