@@ -616,7 +616,7 @@ namespace PptSelectionExport
             { "about.author", new[] { "作者", "Author" } },
             { "about.home", new[] { "主页", "Home page" } },
             { "about.license", new[] { "许可证", "Licence" } },
-            { "about.license.text", new[] { "MIT（免费，可以自由使用、修改和分发）", "MIT (free to use, change and share)" } },
+            { "about.license.text", new[] { "MIT License", "MIT License" } },
             { "about.update", new[] { "更新", "Updates" } },
             { "about.close", new[] { "关闭", "Close" } },
             { "update.check", new[] { "检查更新", "Check for Updates" } },
