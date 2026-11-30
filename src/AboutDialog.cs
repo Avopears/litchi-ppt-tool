@@ -295,37 +295,10 @@ namespace PptSelectionExport
             }
         }
 
-        /// <summary>The add-in's emblem, as on the installer: a sheet of paper with an accent band.</summary>
+        /// <summary>The avocado of the ribbon's About button, larger.</summary>
         private static void DrawEmblem(Graphics g, int x, int y, int size)
         {
-            GraphicsState state = g.Save();
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TranslateTransform(x, y);
-            float k = size / 32f;
-            g.ScaleTransform(k, k);
-            using (var page = new GraphicsPath())
-            {
-                page.AddPolygon(new[] { new PointF(6.5f, 1.5f), new PointF(19.5f, 1.5f), new PointF(26.5f, 8.5f), new PointF(26.5f, 30.5f), new PointF(6.5f, 30.5f) });
-                g.FillPath(Brushes.White, page);
-                using (var pen = new Pen(Color.FromArgb(150, 150, 150), 0.8f)) g.DrawPath(pen, page);
-            }
-            using (var fold = new GraphicsPath())
-            {
-                fold.AddPolygon(new[] { new PointF(19.5f, 1.5f), new PointF(19.5f, 8.5f), new PointF(26.5f, 8.5f) });
-                using (var b = new SolidBrush(Color.FromArgb(222, 222, 222))) g.FillPath(b, fold);
-                using (var pen = new Pen(Color.FromArgb(150, 150, 150), 0.8f)) g.DrawPath(pen, fold);
-            }
-            using (var pen = new Pen(Color.FromArgb(165, 165, 165), 0.8f) { DashPattern = new[] { 2f, 1.5f } })
-                g.DrawRectangle(pen, 10.5f, 6.5f, 7f, 5f);
-            using (GraphicsPath band = Look.Round(new RectangleF(1.5f, 14.5f, 25f, 12f), 2.2f))
-            using (var b = new SolidBrush(Look.Accent)) g.FillPath(b, band);
-            using (var font = new Font("Segoe UI", 7.6f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            {
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.DrawString("PPT", font, Brushes.White, new RectangleF(1.5f, 14.5f, 25f, 12.6f), fmt);
-            }
-            g.Restore(state);
+            Icons.DrawAvocado(g, new RectangleF(x, y, size, size));
         }
 
         protected override void Dispose(bool disposing)

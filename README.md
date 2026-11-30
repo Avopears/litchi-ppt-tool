@@ -37,7 +37,7 @@ Requires Windows and desktop PowerPoint (Microsoft 365 or Office 2019 / 2021 / 2
 2. Close PowerPoint and run the installer. It is not code-signed: if Windows SmartScreen stops it, click **More info → Run anyway**.
 3. Open PowerPoint: the **Litchi** tab is after *View*.
 
-Upgrade: click **Check for Updates** in the *About* group (from version 1.12.0 on), or run the new installer and click *Upgrade*; your settings are kept.
+Upgrade: click **About**, then **Check for Updates** (from version 1.12.0 on), or run the new installer and click *Upgrade*; your settings are kept.
 Uninstall: Windows **Settings → Apps → Installed apps → Litchi PPT Tool → Uninstall**, or run the installer again and choose *Uninstall*.
 
 ## Build from source

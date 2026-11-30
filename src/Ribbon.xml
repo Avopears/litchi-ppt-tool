@@ -265,9 +265,6 @@
         <group id="grpAbout" label="{{grp.about}}" getImage="GetImage">
           <button id="btnAbout" label="{{about.label}}" size="large" getImage="GetImage" onAction="OnAbout"
                   screentip="{{about.tip}}" supertip="{{about.super}}" />
-          <labelControl id="lblVersion" label="{{about.ribbon.version}}" />
-          <button id="btnUpdate" label="{{update.label}}" getImage="GetImage" onAction="OnCheckUpdate"
-                  screentip="{{update.tip}}" supertip="{{update.super}}" />
         </group>
       </tab>
     </tabs>

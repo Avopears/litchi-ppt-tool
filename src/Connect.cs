@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.0.0")]
-[assembly: AssemblyFileVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.12.1.0")]
+[assembly: AssemblyFileVersion("1.12.1.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -98,8 +98,7 @@ namespace PptSelectionExport
             using (Stream s = typeof(Connect).Assembly.GetManifestResourceStream("PptSelectionExport.Ribbon.xml"))
             using (var r = new StreamReader(s, Encoding.UTF8))
                 xml = r.ReadToEnd();
-            return Regex.Replace(xml, @"\{\{([a-z.]+)\}\}", m => SecurityElement.Escape(m.Groups[1].Value == "about.ribbon.version"
-                ? Strings.T("about.ribbon.version", Updater.Text(Updater.Current)) : Strings.T(m.Groups[1].Value)));
+            return Regex.Replace(xml, @"\{\{([a-z.]+)\}\}", m => SecurityElement.Escape(Strings.T(m.Groups[1].Value)));
         }
 
         public void OnRibbonLoad(Office.IRibbonUI ribbon)
@@ -135,7 +134,6 @@ namespace PptSelectionExport
                     case "btnLibrary": bmp = Icons.Library(); break;
                     case "grpSlide": bmp = Icons.SlideSize(); break;
                     case "grpFile": bmp = Icons.Slim(); break;
-                    case "btnUpdate": bmp = Icons.Update(16); break;
                     case "btnSlideSize": bmp = Icons.SlideSize(); break;
                     case "tglContinuous": bmp = Icons.ContinuousPages(); break;
                     case "btnMatrixLayout": bmp = Icons.MatrixLayoutGlyph(16); break;
@@ -1269,16 +1267,11 @@ namespace PptSelectionExport
 
         // ------------------------------------------------------------ about
 
-        /// <summary>About the add-in, with updating.</summary>
-        public void OnAbout(Office.IRibbonControl control) { ShowAbout(false); }
-
-        /// <summary>The same window, looking for a newer version at once.</summary>
-        public void OnCheckUpdate(Office.IRibbonControl control) { ShowAbout(true); }
-
-        private void ShowAbout(bool check)
+        /// <summary>About the add-in: its version, and checking for a newer one.</summary>
+        public void OnAbout(Office.IRibbonControl control)
         {
             IWin32Window owner = Owner();
-            using (var dlg = new AboutForm(check, owner)) dlg.ShowDialog(owner);
+            using (var dlg = new AboutForm(false, owner)) dlg.ShowDialog(owner);
         }
 
         public void OnSlim(Office.IRibbonControl control)

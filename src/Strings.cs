@@ -429,16 +429,10 @@ namespace PptSelectionExport
             // ---- ribbon: about and updating
             { "grp.about", new[] { "关于", "About" } },
             { "about.label", new[] { "关于插件", "About" } },
-            { "about.tip", new[] { "版本、作者、主页和许可证", "Version, author, home page and licence" } },
+            { "about.tip", new[] { "版本、检查更新、作者、主页和许可证", "Version, updates, author, home page and licence" } },
             { "about.super", new[] {
-                "Litchi PPT Tool 的版本、作者、GitHub 主页和许可证（MIT，免费开源）。在这里也可以检查更新，有新版本时一键下载安装。",
-                "The version of Litchi PPT Tool, its author, GitHub home page and licence (MIT: free and open source). You can check for updates here too, and install a new version in one click." } },
-            { "about.ribbon.version", new[] { "版本 {0}", "Version {0}" } },
-            { "update.label", new[] { "检查更新", "Check for Updates" } },
-            { "update.tip", new[] { "看看 GitHub 上有没有新版本，有就下载安装", "See whether GitHub has a newer version, and install it" } },
-            { "update.super", new[] {
-                "向 GitHub 查询最新版本。有新版本时点“下载并安装”：安装包下载后会核对 GitHub 公布的 SHA-256 和版本号，然后打开安装程序；保存并关闭 PowerPoint 后，它会自动升级到原来的安装位置，设置会保留。\n\n只在点按钮时联网，不发送任何个人信息。",
-                "Asks GitHub for the newest version. When there is one, click Download and Install: the installer is downloaded, checked against the SHA-256 and the version GitHub gives, and started; once you save your work and close PowerPoint, it upgrades the add-in where it is installed, keeping your settings.\n\nIt goes online only when you click, and sends nothing about you." } },
+                "Litchi PPT Tool 的版本、作者、GitHub 主页和许可证（MIT，免费开源）。\n\n点窗口里的“检查更新”向 GitHub 查询最新版本；有新版本时点“下载并安装”：安装包下载后会核对 GitHub 公布的 SHA-256 和版本号，然后打开安装程序，保存并关闭 PowerPoint 后自动升级到原来的位置，设置会保留。只在点按钮时联网，不发送任何个人信息。",
+                "The version of Litchi PPT Tool, its author, GitHub home page and licence (MIT: free and open source).\n\nClick Check for Updates in the window to ask GitHub for the newest version; when there is one, click Download and Install: the installer is downloaded, checked against the SHA-256 and the version GitHub gives, and started; once you save your work and close PowerPoint, it upgrades the add-in where it is installed, keeping your settings. It goes online only when you click, and sends nothing about you." } },
 
             { "toobject.label", new[] { "对齐到对象", "Align to Object" } },
             { "toobject.super", new[] {
