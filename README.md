@@ -13,6 +13,7 @@ a **Style** group for the fill colour, outline colour, weight, dashes and cap ty
 **Match Corners** for rounded rectangles of different sizes, width and height and Same Size, font and font size controls,
 **Matrix Layout**, which arranges the selected objects in rows and columns, and **Matrix Cut**,
 which cuts one picture into rows and columns of pieces,
+a **3D** group that turns objects about **their own** axes, sets their **thickness** and **height** and **stacks** them,
 **Slide Size** in centimetres (what is on the slides is scaled to fit),
 and **Slim Down**, which compresses the pictures into a smaller copy of the presentation.
 
@@ -43,7 +44,7 @@ Requirements: Windows, desktop PowerPoint from Microsoft 365 or Office 2019 / 20
 (32- or 64-bit). No administrator rights needed.
 
 1. Open the **[latest release](https://github.com/Avopears/litchi-ppt-tool/releases/latest)** and download
-   the installer under *Assets*. Its name carries the version, for example `Litchi-Setup-1.9.7.exe`.
+   the installer under *Assets*. Its name carries the version, for example `Litchi-Setup-1.10.0.exe`.
 2. Close PowerPoint and run the installer. You can keep the suggested location or pick your own folder.
 3. Start PowerPoint. The add-in's tab is called **Litchi** and sits right after **View**.
 
@@ -217,6 +218,42 @@ is an object of its own, and together they look like the original.
 - The pieces are selected afterwards, so Matrix Layout can spread them apart right away.
   One Ctrl+Z takes the cut back.
 
+### 3D
+
+The 3D group makes PowerPoint's own 3-D effects easier to use: it turns objects about **their own** axes,
+sets their thickness, and stacks several 3-D objects one on top of the other.
+
+![The 3D group, between Matrix and Slide](docs/threed.png)
+
+- **Turn X / Y / Z**: each axis has a button for either way; each click turns the selected objects about their own axis
+  by one **Step**. Pick the step in the Step list (1° to 90°, 15° at first; the one in use is marked), or choose
+  **Other Angle…** to type any angle, such as 7.5. X turns an object about its own vertical axis (the face to the left or right),
+  Y about its own horizontal axis (up or down), Z round in its own plane (anticlockwise or clockwise): for an object that
+  faces you, what PowerPoint's X, Y and Z rotations do.
+  The difference comes once it is turned. PowerPoint applies its three angles in a fixed order (X, then Y about the screen's
+  horizontal axis, then Z about the axis into the screen), so after a turn, changing Y or Z no longer turns the object about
+  its own axis, and the pose you want is hard to reach. The add-in combines the object's pose with the turn and works the
+  three angles out again, so every step is about the object's own axis. With several objects or a group selected, each one
+  turns about its own axes; each click is one undo step.
+- **Thickness**: PowerPoint's Depth. Pick 0 to 100 pt in the list by its preview, or choose **More Thickness…** to type one
+  (2 mm, 0.5 cm or 50% work too), previewed as you type. As in PowerPoint, the face stays and the object gets thicker behind it;
+  with *Keep the bottom, raise the face* the bottom stays and the top rises (remembered, and used for the list as well).
+- **Height**: PowerPoint's Distance from Ground. It goes along the object's own normal and turns with it, so objects turned
+  the same way stand above one another at different heights. The menu has:
+  - **Set Height…**: type the height in points, previewed as you type. With several objects, the first one selected goes
+    to this height and the others move as far, so their heights relative to each other stay.
+  - **Stack**: one on top of the other. In the order of their tops from the bottom up (objects with their tops at the
+    same height, such as new ones, in the order you selected them), each one's bottom sits on the top of the one below;
+    the lowest stays, and bevels count as thickness. Click it again after changing a thickness and they touch again.
+  - **Stack with Gaps…**: the same, with the gap you type between the layers: for exploded views.
+  - **Same Height**: every object at the height of the first one selected.
+  - **Order by Height**: PowerPoint draws 3-D objects one after the other in their stacking order, whichever is nearer
+    to you, so a higher layer must be further forward to cover the lower ones. Stacking does this by itself; use this after
+    changing heights by hand. Only the selected objects change places among themselves; other shapes keep theirs.
+- An object that faces you straight on shows no thickness or height: turn it with Turn X or Turn Y first (the windows say so).
+
+![Three layers stacked with 10 pt gaps: the higher ones in front, covering those below](docs/threed-stack.png)
+
 ### Slide Size
 
 **Slide Size** in the **Slide** group sets the width and height of the slides in centimetres.
@@ -316,7 +353,9 @@ exports many kinds of selections in every format, and aligns and distributes man
 objects, comparing the results with PowerPoint's own commands, and finally tests rotate, flip,
 the stacking order, the boolean operations, the colour picker's colour maths, the style commands,
 the cap types, matrix layout and matrix cut (the pieces of a cut, drawn together, are compared
-pixel by pixel with the object before it was cut), the slide size (after each of several new
+pixel by pixel with the object before it was cut), turning in 3-D (after each turn the slide is
+exported and a rectangle with four coloured quarters shows where the object's own axes point, compared
+with the maths) and stacking (seen edge on, the layers must touch or keep their gaps), the slide size (after each of several new
 sizes, the position, size and font sizes of every object are checked) and Slim Down (it slims a presentation full of oversized pictures, checks the pixels
 of every picture and compares each slide before and after).
 Add `align` to skip the export tests.
@@ -339,13 +378,14 @@ Add `align` to skip the export tests.
 | `src/TextFontTools.cs`, `src/TextSizeTools.cs`, `src/FontCatalog.cs` | Font and size: Chinese and Latin fonts handled as PowerPoint's font box does; the installed fonts |
 | `src/RibbonPopup.cs`, `src/TypefacePicker.cs`, `src/ButtonHighlight.cs` | The font list that drops down from its ribbon button, looking and closing like the ribbon's own lists (pressed button, PowerPoint keeps its active look, a click elsewhere only closes it) |
 | `src/MatrixTools.cs`, `src/MatrixDialog.cs` | Matrix Layout and Matrix Cut; the window they share |
+| `src/ThreeDTools.cs`, `src/ThreeDDialog.cs` | 3D: PowerPoint's 3-D rotation as a matrix, turning about the object's own axes, thickness, height, stacking and the stacking order; the window for a thickness, height or gap |
 | `src/SlideResizer.cs`, `src/SlideSizeDialog.cs` | Slide Size: changes the size and scales the content by one factor; its window |
 | `src/Slimmer.cs`, `src/SlimDialog.cs` | Slim Down: measures how large each picture is shown, resamples and re-encodes it, rewrites the package; its window |
 | `src/ColorPicker.cs`, `src/NumberDialog.cs` | The colour picker; the window that asks for one value in points (More Weights, Custom Radius, More Sizes) |
 | `src/Strings.cs` | All interface text, Chinese and English |
 | `src/Icons.cs`, `src/Settings.cs` | Ribbon icons drawn in code; remembered settings |
 | `installer/Setup.cs` | The exe installer / uninstaller |
-| `tests/TestHarness.cs`, `tests/PictureTests.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/ShapeSizeTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
+| `tests/TestHarness.cs`, `tests/PictureTests.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/ShapeSizeTests.cs`, `tests/ThreeDTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
 
 ### How it works
 
@@ -398,6 +438,18 @@ Add `align` to skip the export tests.
   duplicate of the shape with a rectangle the size of the cell. A rotated object is cut upright
   and every piece is then turned back about the original centre. Finally the pieces are moved
   to the place the original had in the stacking order.
+- **Turning in 3-D**: with x to the right, y down and z into the screen, PowerPoint draws an object
+  turned by M = Rz(Z) · Rx(Y) · Ry(−X). This was fitted to what PowerPoint draws: a rectangle with four
+  coloured quarters was exported at 55 random angles and the directions of its own axes measured (within 0.012).
+  The 2-D rotation comes outside all of it, flips inside. So only X already turns about the object's own axis.
+  A turn by θ about one of the object's own axes multiplies M by that axis's rotation on the right; the result is
+  split into the three angles again, taking the one of the two equivalent sets nearer the old angles (at Y = ±90°,
+  X is kept).
+- **Thickness and height**: Distance from Ground moves the face out along the normal towards the viewer; the depth
+  and the bevels grow backwards from the face, so an object takes up the heights from height − depth − bevels to
+  height. A shape that never had a depth reads 36 pt that are not drawn (and a height of int.MinValue): the add-in
+  takes 0. The stacking order is sorted by (height − thickness / 2) × cos X × cos Y, far to near, by swapping one
+  place at a time, so the other shapes between them keep their places.
 - **Slide Size**: PowerPoint's object model can only set the width and then the height, and at
   each step it scales the content on its own: by that step's ratio when the slide shrinks, not
   at all when it grows. A slide made smaller in both directions gets its content shrunk twice;

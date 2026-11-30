@@ -1,0 +1,518 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Office = Microsoft.Office.Core;
+using PowerPoint = Microsoft.Office.Interop.PowerPoint;
+
+namespace PptSelectionExport
+{
+    /// <summary>
+    /// The three turning buttons. Each turns the object about one of its own axes, in the direction
+    /// PowerPoint's field of the same name turns an object that faces the slide straight on:
+    /// X about its vertical axis (left / right), Y about its horizontal axis (up / down), Z about the
+    /// axis out of its face (round, in its own plane).
+    /// </summary>
+    internal enum SpinAxis { X, Y, Z }
+
+    /// <summary>
+    /// PowerPoint's 3-D rotation (RotationX / Y / Z) as a rotation matrix, measured from what PowerPoint
+    /// draws for many angles. In a frame with x to the right, y down and z into the slide, a point of
+    /// the object goes to M · p with M = Rz(Z) · Rx(Y) · Ry(−X): X is applied first, in the object's
+    /// own frame, Y then about the slide's horizontal axis and Z last about the axis into the slide.
+    /// So only X turns an object about an axis of its own; once it is turned, Y and Z turn it about
+    /// the slide's axes, which is why the built-in fields are hard to use. The 2-D rotation is applied
+    /// after all three, in the slide's plane, and flips before them, in the object's own plane.
+    /// </summary>
+    internal static class ThreeDMath
+    {
+        public static double[,] Matrix(double x, double y, double z)
+        {
+            return Multiply(Multiply(Rz(Rad(z)), Rx(Rad(y))), Ry(Rad(-x)));
+        }
+
+        /// <summary>The turn about one of the object's own axes, in the frame of the object.</summary>
+        public static double[,] Turn(SpinAxis axis, double degrees)
+        {
+            switch (axis)
+            {
+                case SpinAxis.X: return Ry(Rad(-degrees));
+                case SpinAxis.Y: return Rx(Rad(degrees));
+                default: return Rz(Rad(degrees));
+            }
+        }
+
+        /// <summary>
+        /// The angles {X, Y, Z} after turning an object with <paramref name="angles"/> by
+        /// <paramref name="degrees"/> about its own <paramref name="axis"/>. Of the two sets of angles
+        /// that give the same orientation, the one nearer the old angles is chosen, so that the numbers
+        /// in PowerPoint's own pane change no more than they must.
+        /// </summary>
+        public static double[] Spin(double[] angles, SpinAxis axis, double degrees)
+        {
+            double[,] m = Multiply(Matrix(angles[0], angles[1], angles[2]), Turn(axis, degrees));
+            return Angles(m, angles);
+        }
+
+        /// <summary>The angles {X, Y, Z} of a rotation matrix, each in (−180, 180], nearest to <paramref name="near"/>.</summary>
+        public static double[] Angles(double[,] m, double[] near)
+        {
+            // M = Rz(c) Rx(b) Ry(t), t = −X:  m21 = sin b,  m01 = −sin c cos b,  m11 = cos c cos b,
+            //                                  m20 = −cos b sin t,  m22 = cos b cos t
+            double sb = Math.Max(-1, Math.Min(1, m[2, 1]));
+            double b = Math.Asin(sb), t, c;
+            if (Math.Sqrt(m[0, 1] * m[0, 1] + m[1, 1] * m[1, 1]) > 1e-7)
+            {
+                c = Math.Atan2(-m[0, 1], m[1, 1]);
+                t = Math.Atan2(-m[2, 0], m[2, 2]);
+            }
+            else
+            {
+                // Y at ±90°: only X ∓ Z is fixed. Keep X and put the rest into Z.
+                t = -Rad(near[0]);
+                double sum = Math.Atan2(m[1, 0], m[0, 0]);      // c + t when sin b = 1, c − t when sin b = −1
+                c = sb > 0 ? sum - t : sum + t;
+            }
+            var one = new[] { Wrap(Deg(-t)), Wrap(Deg(b)), Wrap(Deg(c)) };
+            var other = new[] { Wrap(Deg(-t) + 180), Wrap(180 - Deg(b)), Wrap(Deg(c) + 180) };
+            return Distance(other, near) < Distance(one, near) - 1e-9 ? other : one;
+        }
+
+        /// <summary>How much an object's face turns towards the viewer: 1 straight on, 0 edge on, −1 from behind.</summary>
+        public static double Facing(double x, double y)
+        {
+            return Math.Cos(Rad(x)) * Math.Cos(Rad(y));
+        }
+
+        /// <summary>An angle in (−180, 180], as PowerPoint reads them back.</summary>
+        public static double Wrap(double degrees)
+        {
+            double d = degrees % 360;
+            if (d <= -180) d += 360;
+            else if (d > 180) d -= 360;
+            return d;
+        }
+
+        private static double Distance(double[] a, double[] b)
+        {
+            double s = 0;
+            for (int i = 0; i < 3; i++) s += Math.Abs(Wrap(a[i] - b[i]));
+            return s;
+        }
+
+        public static double[,] Multiply(double[,] a, double[,] b)
+        {
+            var m = new double[3, 3];
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    m[i, j] = a[i, 0] * b[0, j] + a[i, 1] * b[1, j] + a[i, 2] * b[2, j];
+            return m;
+        }
+
+        private static double Rad(double d) { return d * Math.PI / 180; }
+        private static double Deg(double r) { return r * 180 / Math.PI; }
+
+        private static double[,] Rx(double a)
+        {
+            double c = Math.Cos(a), s = Math.Sin(a);
+            return new[,] { { 1, 0, 0 }, { 0, c, -s }, { 0, s, c } };
+        }
+
+        private static double[,] Ry(double a)
+        {
+            double c = Math.Cos(a), s = Math.Sin(a);
+            return new[,] { { c, 0, s }, { 0, 1, 0 }, { -s, 0, c } };
+        }
+
+        private static double[,] Rz(double a)
+        {
+            double c = Math.Cos(a), s = Math.Sin(a);
+            return new[,] { { c, -s, 0 }, { s, c, 0 }, { 0, 0, 1 } };
+        }
+    }
+
+    /// <summary>
+    /// The objects of a 3-D command: the selected shapes, with every group replaced by the shapes in
+    /// it (PowerPoint's 3-D settings belong to those; a group passes them on to each of its shapes).
+    ///
+    /// What PowerPoint does, measured: "distance from ground" (ThreeDFormat.Z, here the height) moves
+    /// an object's face towards the viewer along the axis out of the face, so it turns with the
+    /// object; the object turns about the point it stands on (its centre on the slide, at height 0).
+    /// The depth, and the bevels on top of it, go backwards from the face: an object takes up the
+    /// heights from Height − Depth − bevels (its bottom) to Height (its top). A shape that has never
+    /// had a depth or height reads a depth of 36 that is not drawn (and a height of int.MinValue).
+    /// PowerPoint draws shapes one after the other in their stacking order, not by how near they are,
+    /// so a stack looks right only when the higher objects are also further forward in that order.
+    ///
+    /// Heights and depths are worked out from the values the objects had at first, so a window that
+    /// previews them while the user types never drifts, and can put everything back.
+    /// </summary>
+    internal sealed class ThreeDSelection
+    {
+        /// <summary>What PowerPoint takes, in points: ±40 inches of height, 133⅓ inches of depth.</summary>
+        public const double MaxHeight = 2880, MaxDepth = 9600;
+
+        private sealed class Item
+        {
+            public PowerPoint.Shape Shape;
+            public int Index;                       // in the order of the selection
+            public double Height, Depth, Bevel;     // as they were
+            public double X, Y, Z;                  // the rotation as it was
+            public int Container;                   // 0: on the slide; else the id of the group it is in
+            public int Position;                    // in the stacking order, as it was
+            public bool Flat = true;                // faces the viewer straight on, with the usual camera
+            public double NewHeight, NewDepth;      // what the last command gave it
+        }
+
+        private readonly List<Item> _items = new List<Item>();
+        private bool _changed, _reordered;
+
+        public ThreeDSelection(PowerPoint.ShapeRange range)
+        {
+            int index = 0;
+            foreach (PowerPoint.Shape s in StyleTools.Leaves(range))
+            {
+                var item = new Item { Shape = s, Index = index++ };
+                try
+                {
+                    PowerPoint.ThreeDFormat t = s.ThreeD;
+                    float z = t.Z;
+                    bool own = z > -1e9f;           // int.MinValue: no height or depth of its own yet
+                    item.Height = own ? z : 0;
+                    item.Depth = own ? t.Depth : 0;
+                    if (t.BevelTopType != Office.MsoBevelType.msoBevelNone && t.BevelTopType != Office.MsoBevelType.msoBevelTypeMixed) item.Bevel += Math.Max(0, t.BevelTopDepth);
+                    if (t.BevelBottomType != Office.MsoBevelType.msoBevelNone && t.BevelBottomType != Office.MsoBevelType.msoBevelTypeMixed) item.Bevel += Math.Max(0, t.BevelBottomDepth);
+                    if (t.Visible == Office.MsoTriState.msoTrue)
+                    {
+                        item.X = t.RotationX; item.Y = t.RotationY; item.Z = t.RotationZ;
+                        // oblique and perspective cameras show heights and depths even straight on
+                        Office.MsoPresetCamera camera = t.PresetCamera;
+                        item.Flat = Math.Abs(ThreeDMath.Facing(item.X, item.Y)) > 0.9999
+                            && (camera == Office.MsoPresetCamera.msoCameraOrthographicFront || camera == Office.MsoPresetCamera.msoPresetCameraMixed);
+                    }
+                }
+                catch { }
+                try { item.Container = s.ParentGroup.Id; } catch { item.Container = 0; }
+                try { item.Position = s.ZOrderPosition; } catch { }
+                item.NewHeight = item.Height;
+                item.NewDepth = item.Depth;
+                _items.Add(item);
+            }
+        }
+
+        public int Count { get { return _items.Count; } }
+
+        /// <summary>Height and depth of the first object selected, as they were, in points.</summary>
+        public double FirstHeight { get { return _items.Count == 0 ? 0 : _items[0].Height; } }
+        public double FirstDepth { get { return _items.Count == 0 ? 0 : _items[0].Depth; } }
+
+        /// <summary>The smallest and largest height (or depth) among the objects, as they were.</summary>
+        public double[] HeightRange() { return Range(i => i.Height); }
+        public double[] DepthRange() { return Range(i => i.Depth); }
+
+        private double[] Range(Func<Item, double> of)
+        {
+            double lo = double.MaxValue, hi = double.MinValue;
+            foreach (Item i in _items) { lo = Math.Min(lo, of(i)); hi = Math.Max(hi, of(i)); }
+            return _items.Count == 0 ? new double[] { 0, 0 } : new[] { lo, hi };
+        }
+
+        /// <summary>
+        /// Whether every object faces the slide straight on with PowerPoint's usual camera: then
+        /// neither a height nor a depth can be seen, and the window says so.
+        /// </summary>
+        public bool AllFlat
+        {
+            get
+            {
+                foreach (Item i in _items) if (!i.Flat) return false;
+                return true;
+            }
+        }
+
+        /// <summary>{left, top, width, height} in slide points around all of the objects' frames.</summary>
+        public double[] Extent()
+        {
+            if (_items.Count == 0) return null;
+            double l = double.MaxValue, t = double.MaxValue, r = double.MinValue, b = double.MinValue;
+            foreach (Item i in _items)
+            {
+                try
+                {
+                    PowerPoint.Shape s = i.Shape;
+                    l = Math.Min(l, s.Left); t = Math.Min(t, s.Top);
+                    r = Math.Max(r, s.Left + s.Width); b = Math.Max(b, s.Top + s.Height);
+                }
+                catch { }
+            }
+            return l > r ? null : new[] { l, t, r - l, b - t };
+        }
+
+        // ------------------------------------------------------------ turning
+
+        /// <summary>
+        /// Turns every object by <paramref name="degrees"/> about its own <paramref name="axis"/>.
+        /// Returns how many objects could not be turned (PowerPoint gives tables no 3-D rotation).
+        /// </summary>
+        public int Spin(SpinAxis axis, double degrees, Action startUndo)
+        {
+            int skipped = 0;
+            foreach (Item i in _items)
+            {
+                double[] a = ThreeDMath.Spin(new[] { i.X, i.Y, i.Z }, axis, degrees);
+                try
+                {
+                    Begin(startUndo);
+                    PowerPoint.ThreeDFormat t = i.Shape.ThreeD;
+                    t.RotationX = (float)a[0];
+                    t.RotationY = (float)a[1];
+                    t.RotationZ = (float)a[2];
+                    if (Math.Abs(ThreeDMath.Wrap(t.RotationX - a[0])) > 0.01 || Math.Abs(ThreeDMath.Wrap(t.RotationY - a[1])) > 0.01
+                        || Math.Abs(ThreeDMath.Wrap(t.RotationZ - a[2])) > 0.01) skipped++;
+                    else { i.X = a[0]; i.Y = a[1]; i.Z = a[2]; }
+                }
+                catch { skipped++; }
+            }
+            return skipped;
+        }
+
+        // ------------------------------------------------------------ heights
+
+        /// <summary>The first object at <paramref name="height"/>, every other one moved by as much: their heights relative to each other stay.</summary>
+        public void MoveTo(double height, Action startUndo)
+        {
+            if (_items.Count == 0) return;
+            double by = height - _items[0].Height;
+            foreach (Item i in _items) i.NewHeight = ClampHeight(i.Height + by);
+            Apply(startUndo);
+        }
+
+        /// <summary>Every object at the height of the first one.</summary>
+        public void SameHeight(Action startUndo)
+        {
+            if (_items.Count == 0) return;
+            foreach (Item i in _items) i.NewHeight = _items[0].Height;
+            Apply(startUndo);
+        }
+
+        /// <summary>
+        /// Stacks the objects: each one's bottom on the top of the one below, <paramref name="gap"/>
+        /// points above it. They keep the order of their tops from the bottom up (objects with their
+        /// tops at the same height, such as new ones at 0, go in the order they were selected), and
+        /// the lowest one stays where it is. Then the higher ones are put in front of the lower ones,
+        /// so that they cover them. The tops, because a thickness changed the usual way grows
+        /// downwards from the top: stacking again after that keeps the order.
+        /// </summary>
+        public void Stack(double gap, Action startUndo)
+        {
+            var order = new List<Item>(_items);
+            order.Sort((a, b) =>
+            {
+                double d = a.Height - b.Height;
+                return Math.Abs(d) > 0.005 ? Math.Sign(d) : a.Index.CompareTo(b.Index);
+            });
+            double top = double.NaN;
+            foreach (Item i in order)
+            {
+                i.NewHeight = double.IsNaN(top) ? i.Height : ClampHeight(top + gap + i.Depth + i.Bevel);
+                top = i.NewHeight;
+            }
+            Apply(startUndo);
+            ArrangeByHeight(startUndo);
+        }
+
+        // ------------------------------------------------------------ depth
+
+        /// <summary>
+        /// Gives every object the depth typed (a percentage scales each one's own). The face stays
+        /// where it is and the object gets deeper behind it, as in PowerPoint, or with
+        /// <paramref name="keepBottom"/> the bottom stays and the face rises.
+        /// </summary>
+        public void SetDepth(SizeEntry depth, bool keepBottom, Action startUndo)
+        {
+            foreach (Item i in _items)
+            {
+                i.NewDepth = depth.Given ? Math.Max(0, Math.Min(MaxDepth, depth.Percent ? i.Depth * depth.Value : depth.Value)) : i.Depth;
+                i.NewHeight = keepBottom ? ClampHeight(i.Height + i.NewDepth - i.Depth) : i.Height;
+            }
+            Apply(startUndo);
+        }
+
+        // ------------------------------------------------------------ stacking order
+
+        /// <summary>
+        /// Puts the objects in the stacking order of how near they are: the nearest one in front.
+        /// For objects that face the viewer, that is the highest one in front. They only change places
+        /// among themselves (other shapes keep their places), and only with objects in the same group
+        /// or on the slide alike. Returns whether anything moved.
+        /// </summary>
+        public bool ArrangeByHeight(Action startUndo)
+        {
+            return Arrange(i => (i.NewHeight - (i.NewDepth + i.Bevel) / 2) * ThreeDMath.Facing(i.X, i.Y), startUndo);
+        }
+
+        private bool Arrange(Func<Item, double> nearness, Action startUndo)
+        {
+            bool moved = false;
+            var containers = new Dictionary<int, List<Item>>();
+            foreach (Item i in _items)
+            {
+                List<Item> list;
+                if (!containers.TryGetValue(i.Container, out list)) containers[i.Container] = list = new List<Item>();
+                list.Add(i);
+            }
+            foreach (List<Item> list in containers.Values)
+            {
+                if (list.Count < 2) continue;
+                var now = new Dictionary<Item, int>();
+                foreach (Item i in list) now[i] = i.Shape.ZOrderPosition;
+                var slots = new List<int>(now.Values);
+                slots.Sort();
+                var wanted = new List<Item>(list);
+                wanted.Sort((a, b) =>
+                {
+                    double d = nearness(a) - nearness(b);
+                    return Math.Abs(d) > 0.005 ? Math.Sign(d) : now[a].CompareTo(now[b]);
+                });
+                for (int k = 0; k < wanted.Count; k++)
+                {
+                    Item want = wanted[k];
+                    int from = want.Shape.ZOrderPosition;
+                    if (from == slots[k]) continue;
+                    Item there = null;
+                    foreach (Item i in list) if (i != want && i.Shape.ZOrderPosition == slots[k]) { there = i; break; }
+                    if (there == null || from < slots[k]) return moved;     // not the order expected: leave the rest
+                    if (!_changed && startUndo != null) startUndo();
+                    _changed = _reordered = moved = true;
+                    // swap the two, so that whatever is between them keeps its place
+                    if (!Step(want.Shape, from, slots[k])) return moved;
+                    if (!Step(there.Shape, slots[k] + 1, from)) return moved;
+                }
+            }
+            return moved;
+        }
+
+        /// <summary>Moves a shape one place at a time from <paramref name="from"/> to <paramref name="to"/> in the stacking order.</summary>
+        private static bool Step(PowerPoint.Shape s, int from, int to)
+        {
+            int at = from;
+            while (at != to)
+            {
+                s.ZOrder(at > to ? Office.MsoZOrderCmd.msoSendBackward : Office.MsoZOrderCmd.msoBringForward);
+                int next = s.ZOrderPosition;
+                if (next != at + (at > to ? -1 : 1)) return false;
+                at = next;
+            }
+            return true;
+        }
+
+        // ------------------------------------------------------------ writing, and putting back
+
+        /// <summary>Whether an object has been changed (and so an undo step started).</summary>
+        public bool Changed { get { return _changed; } }
+
+        private void Begin(Action startUndo)
+        {
+            if (!_changed && startUndo != null) startUndo();
+            _changed = true;
+        }
+
+        private void Apply(Action startUndo)
+        {
+            foreach (Item i in _items)
+            {
+                try
+                {
+                    PowerPoint.ThreeDFormat t = i.Shape.ThreeD;
+                    float z = t.Z;
+                    double height = z > -1e9f ? z : 0, depth = z > -1e9f ? t.Depth : 0;
+                    if (Math.Abs(depth - i.NewDepth) > 0.004) { Begin(startUndo); t.Depth = (float)i.NewDepth; }
+                    if (Math.Abs(height - i.NewHeight) > 0.004) { Begin(startUndo); t.Z = (float)i.NewHeight; }
+                }
+                catch { }                           // the others still change
+            }
+        }
+
+        /// <summary>Whether every object has its height, depth and place in the stacking order as it was.</summary>
+        public bool AsBefore()
+        {
+            foreach (Item i in _items)
+            {
+                try
+                {
+                    PowerPoint.ThreeDFormat t = i.Shape.ThreeD;
+                    float z = t.Z;
+                    double height = z > -1e9f ? z : 0, depth = z > -1e9f ? t.Depth : 0;
+                    if (Math.Abs(height - i.Height) > 0.01 || Math.Abs(depth - i.Depth) > 0.01 || i.Shape.ZOrderPosition != i.Position) return false;
+                }
+                catch { return false; }
+            }
+            return true;
+        }
+
+        /// <summary>Every object back to its height, depth and place in the stacking order (those that are not already).</summary>
+        public void Restore()
+        {
+            if (!_changed) return;
+            foreach (Item i in _items) { i.NewHeight = i.Height; i.NewDepth = i.Depth; }
+            Apply(null);
+            if (_reordered) { try { Arrange(i => i.Position, null); } catch { } }
+            _changed = _reordered = false;
+        }
+
+        private static double ClampHeight(double h)
+        {
+            return Math.Max(-MaxHeight, Math.Min(MaxHeight, h));
+        }
+
+        // ------------------------------------------------------------ typing a height or a depth
+
+        /// <summary>
+        /// A height, depth or gap as typed: points by default ("12", "12 磅" / "pt", as PowerPoint's
+        /// 3-D pane shows them), "0.5 厘米" / "cm", "5 毫米" / "mm", "1 英寸" / "in", or, where
+        /// <paramref name="percent"/> allows, "50%" of each object's own. An empty text is "not given".
+        /// </summary>
+        public static bool TryParse(string text, bool percent, double min, double max, out SizeEntry entry)
+        {
+            entry = SizeEntry.None;
+            string t = (text ?? "").Trim().ToLowerInvariant().Replace(',', '.').Replace('％', '%').Replace('－', '-');
+            if (t.Length == 0) return true;
+            double unit = 1;
+            bool isPercent = false;
+            string[][] units =
+            {
+                new[] { "%" }, new[] { "厘米", "cm" }, new[] { "毫米", "mm" }, new[] { "磅", "pt" }, new[] { "英寸", "inch", "in", "\"" },
+            };
+            double[] factors = { 0, 72 / 2.54, 72 / 25.4, 1, 72 };
+            for (int i = 0; i < units.Length; i++)
+            {
+                foreach (string u in units[i])
+                {
+                    if (!t.EndsWith(u, StringComparison.Ordinal)) continue;
+                    t = t.Substring(0, t.Length - u.Length).Trim();
+                    if (i == 0) isPercent = true; else unit = factors[i];
+                    i = units.Length;
+                    break;
+                }
+            }
+            double v;
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v) || double.IsNaN(v) || double.IsInfinity(v)) return false;
+            if (isPercent)
+            {
+                if (!percent || v < 0 || v > 100000) return false;
+                entry = SizeEntry.Factor(v / 100);
+                return true;
+            }
+            double points = v * unit;
+            if (points < min - 1e-6 || points > max + 1e-6) return false;
+            entry = SizeEntry.Points(Math.Max(min, Math.Min(max, points)));
+            return true;
+        }
+
+        /// <summary>Points the way the windows show them: up to two decimals.</summary>
+        public static string Pt(double points)
+        {
+            double r = Math.Round(points, 2);
+            return (r == 0 ? 0 : r).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+    }
+}

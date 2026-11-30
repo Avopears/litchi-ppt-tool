@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.9.8.0")]
-[assembly: AssemblyFileVersion("1.9.8.0")]
+[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyFileVersion("1.10.0.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -132,6 +132,21 @@ namespace PptSelectionExport
                     case "btnUnifyHeightRatio": bmp = Icons.SizeGlyph(SizeIcon.HeightRatio, 16); break;
                     case "btnUnifyWidth": bmp = Icons.SizeGlyph(SizeIcon.Width, 16); break;
                     case "btnUnifyHeight": bmp = Icons.SizeGlyph(SizeIcon.Height, 16); break;
+                    case "btnSpinXNeg": bmp = Icons.ThreeD(ThreeDIcon.SpinXLeft, 16); break;
+                    case "btnSpinXPos": bmp = Icons.ThreeD(ThreeDIcon.SpinXRight, 16); break;
+                    case "btnSpinYNeg": bmp = Icons.ThreeD(ThreeDIcon.SpinYUp, 16); break;
+                    case "btnSpinYPos": bmp = Icons.ThreeD(ThreeDIcon.SpinYDown, 16); break;
+                    case "btnSpinZNeg": bmp = Icons.ThreeD(ThreeDIcon.SpinZAnticlockwise, 16); break;
+                    case "btnSpinZPos": bmp = Icons.ThreeD(ThreeDIcon.SpinZClockwise, 16); break;
+                    case "galSpinStep": bmp = Icons.ThreeD(ThreeDIcon.Step, 16); break;
+                    case "galDepth": bmp = Icons.ThreeD(ThreeDIcon.Depth, 16); break;
+                    case "grpThreeD": bmp = Icons.ThreeD(ThreeDIcon.Depth, 32); break;
+                    case "mnuHeight":
+                    case "btnHeightSet": bmp = Icons.ThreeD(ThreeDIcon.Height, 16); break;
+                    case "btnStack": bmp = Icons.ThreeD(ThreeDIcon.Stack, 16); break;
+                    case "btnStackGap": bmp = Icons.ThreeD(ThreeDIcon.StackGap, 16); break;
+                    case "btnHeightSame": bmp = Icons.ThreeD(ThreeDIcon.SameHeight, 16); break;
+                    case "btnHeightOrder": bmp = Icons.ThreeD(ThreeDIcon.Order, 16); break;
                     case "tglTransparent": bmp = Icons.Checker(32); break;
                     case "tglColor": bmp = Icons.Swatch(_settings.Color, 32); break;
                     case "btnMoreColors": bmp = Icons.Palette(16); break;
@@ -530,6 +545,274 @@ namespace PptSelectionExport
             catch (Exception ex)
             {
                 MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("unify.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        // ------------------------------------------------------------ 3-D: turning about the object's own axes, thickness, height
+
+        private static readonly double[] SpinSteps = { 1, 5, 10, 15, 30, 45, 90 };
+        private static readonly float[] DepthPresets = { 0, 2, 5, 10, 20, 36, 50, 100 };
+
+        /// <summary>The Step list: the usual angles, and the one typed under Other Angle… in its place among them.</summary>
+        private List<double> StepList()
+        {
+            var list = new List<double>(SpinSteps);
+            if (!list.Exists(a => Math.Abs(a - _settings.SpinStep) < 0.005))
+            {
+                list.Add(_settings.SpinStep);
+                list.Sort();
+            }
+            return list;
+        }
+
+        public int GetSpinStepCount(Office.IRibbonControl control) { return StepList().Count; }
+        public string GetSpinStepId(Office.IRibbonControl control, int index) { return "spinStep" + index; }
+
+        public string GetSpinStepLabel(Office.IRibbonControl control, int index)
+        {
+            List<double> list = StepList();
+            return index >= 0 && index < list.Count ? NumberForm.Format((float)list[index]) + "°" : "";
+        }
+
+        public int GetSpinStepIndex(Office.IRibbonControl control)
+        {
+            return StepList().FindIndex(a => Math.Abs(a - _settings.SpinStep) < 0.005);
+        }
+
+        public string GetSpinStepSupertip(Office.IRibbonControl control)
+        {
+            return Strings.T("spin.step.super", NumberForm.Format((float)_settings.SpinStep));
+        }
+
+        public void OnSpinStepPicked(Office.IRibbonControl control, string selectedId, int selectedIndex)
+        {
+            List<double> list = StepList();
+            if (selectedIndex < 0 || selectedIndex >= list.Count) return;
+            SetSpinStep(list[selectedIndex]);
+        }
+
+        /// <summary>Other Angle…: any step from 0.1° to 180°.</summary>
+        public void OnSpinStepMore(Office.IRibbonControl control)
+        {
+            IWin32Window owner = Owner();
+            using (var dlg = new NumberForm(Strings.T("spin.step.title"), Strings.T("spin.step.caption"), Strings.T("spin.step.hint"),
+                                            0.1f, 180f, 1f, (float)_settings.SpinStep, owner))
+            {
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+                SetSpinStep(Math.Round(dlg.Value, 2));
+            }
+        }
+
+        private void SetSpinStep(double degrees)
+        {
+            _settings.SpinStep = Math.Max(0.1, Math.Min(180, degrees));
+            _settings.Save();
+            RefreshStyle("galSpinStep");           // the mark in the list and the angle in the tooltip
+        }
+
+        /// <summary>
+        /// The six turning buttons: the axis, and +1 for the way PowerPoint's own angle grows
+        /// (X: the face turns right, Y: down, Z: clockwise), −1 for the other way.
+        /// </summary>
+        private static readonly Dictionary<string, KeyValuePair<SpinAxis, int>> SpinButtons = new Dictionary<string, KeyValuePair<SpinAxis, int>>
+        {
+            { "btnSpinXNeg", new KeyValuePair<SpinAxis, int>(SpinAxis.X, -1) }, { "btnSpinXPos", new KeyValuePair<SpinAxis, int>(SpinAxis.X, 1) },
+            { "btnSpinYNeg", new KeyValuePair<SpinAxis, int>(SpinAxis.Y, -1) }, { "btnSpinYPos", new KeyValuePair<SpinAxis, int>(SpinAxis.Y, 1) },
+            { "btnSpinZNeg", new KeyValuePair<SpinAxis, int>(SpinAxis.Z, -1) }, { "btnSpinZPos", new KeyValuePair<SpinAxis, int>(SpinAxis.Z, 1) },
+        };
+
+        /// <summary>Turn X / Y / Z, one way or the other: every selected object turns one step about its own axis, as one undo step.</summary>
+        public void OnSpin(Office.IRibbonControl control)
+        {
+            KeyValuePair<SpinAxis, int> turn;
+            if (!SpinButtons.TryGetValue(control.Id, out turn)) return;
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.DocumentWindow win;
+                PowerPoint.Selection sel;
+                bool isChild;
+                PowerPoint.ShapeRange range = SelectedShapes(owner, "spin.title", "msg.shape.nowindow", "msg.shape.noselection", out win, out sel, out isChild);
+                if (range == null) return;
+                var objects = new ThreeDSelection(range);
+                int skipped = objects.Spin(turn.Key, turn.Value * _settings.SpinStep, StartUndoEntry);
+                if (skipped > 0) Info(owner, Strings.T("spin.skipped", skipped), "spin.title");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("spin.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        public int GetDepthCount(Office.IRibbonControl control) { return DepthPresets.Length; }
+        public string GetDepthId(Office.IRibbonControl control, int index) { return "depth" + index; }
+        public string GetDepthLabel(Office.IRibbonControl control, int index) { return StyleTools.FormatWeight(DepthPresets[index]); }
+
+        public object GetDepthImage(Office.IRibbonControl control, int index)
+        {
+            try
+            {
+                using (Bitmap bmp = Icons.DepthSample(DepthPresets[index])) return Icons.ToPictureDisp(bmp);
+            }
+            catch { return null; }
+        }
+
+        public void OnDepthPicked(Office.IRibbonControl control, string selectedId, int selectedIndex)
+        {
+            if (selectedIndex >= 0 && selectedIndex < DepthPresets.Length) ApplyDepth(DepthPresets[selectedIndex]);
+        }
+
+        public void OnDepthMore(Office.IRibbonControl control) { ApplyDepth(null); }
+
+        /// <param name="preset">The depth picked in the list; null opens the window.</param>
+        private void ApplyDepth(float? preset)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.DocumentWindow win;
+                PowerPoint.Selection sel;
+                bool isChild;
+                PowerPoint.ShapeRange range = SelectedShapes(owner, "depth.title", "msg.shape.nowindow", "msg.shape.noselection", out win, out sel, out isChild);
+                if (range == null) return;
+                var objects = new ThreeDSelection(range);
+                if (preset.HasValue)
+                {
+                    objects.SetDepth(SizeEntry.Points(preset.Value), _settings.DepthKeepBottom, StartUndoEntry);
+                    return;
+                }
+                double[] span = objects.DepthRange();
+                string current = objects.Count == 1 ? Strings.T("depth.current", ThreeDSelection.Pt(objects.FirstDepth))
+                    : Math.Abs(span[1] - span[0]) < 0.005 ? Strings.T("depth.current.same", objects.Count, ThreeDSelection.Pt(span[0]))
+                    : Strings.T("depth.current.many", objects.Count, ThreeDSelection.Pt(span[0]), ThreeDSelection.Pt(span[1]));
+                var spec = new ThreeDValueForm.Spec
+                {
+                    Title = Strings.T("depth.title"), Current = current, Caption = Strings.T("depth.caption"),
+                    Hint = Strings.T(objects.Count > 1 ? "depth.hint.many" : "depth.hint"), Invalid = Strings.T("depth.invalid"),
+                    Note = Strings.T("threed.note"), Warning = objects.AllFlat ? Strings.T("threed.flat") : null,
+                    Check = Strings.T("depth.check"), CheckOn = _settings.DepthKeepBottom,
+                    Start = objects.FirstDepth, Min = 0, Max = ThreeDSelection.MaxDepth, Percent = true,
+                };
+                ThreeDWindow(owner, win, objects, spec,
+                    (form, e) => objects.SetDepth(e, form.Checked, StartUndoEntry),
+                    form => { _settings.DepthKeepBottom = form.Checked; _settings.Save(); });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("depth.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>The Height menu: set the height, stack (with or without gaps), same height, order by height.</summary>
+        public void OnHeight(Office.IRibbonControl control)
+        {
+            string id = control.Id;
+            string title = id == "btnStackGap" ? "stack.title" : "height.title";
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.DocumentWindow win;
+                PowerPoint.Selection sel;
+                bool isChild;
+                PowerPoint.ShapeRange range = SelectedShapes(owner, title, "msg.shape.nowindow", "msg.shape.noselection", out win, out sel, out isChild);
+                if (range == null) return;
+                var objects = new ThreeDSelection(range);
+                if (id != "btnHeightSet" && objects.Count < 2)
+                {
+                    Info(owner, Strings.T("height.selecttwo"), title);
+                    return;
+                }
+                switch (id)
+                {
+                    case "btnStack":
+                        try { objects.Stack(0, StartUndoEntry); }
+                        catch { objects.Restore(); throw; }
+                        return;
+                    case "btnHeightSame":
+                        objects.SameHeight(StartUndoEntry);
+                        return;
+                    case "btnHeightOrder":
+                        objects.ArrangeByHeight(StartUndoEntry);
+                        return;
+                }
+                ThreeDValueForm.Spec spec;
+                if (id == "btnStackGap")
+                {
+                    spec = new ThreeDValueForm.Spec
+                    {
+                        Title = Strings.T("stack.title"), Current = Strings.T("stack.current", objects.Count), Caption = Strings.T("stack.caption"),
+                        Hint = Strings.T("stack.hint"), Invalid = Strings.T("stack.invalid"), Note = Strings.T("threed.note"),
+                        Warning = objects.AllFlat ? Strings.T("threed.flat") : null,
+                        Start = _settings.StackGap, StartGiven = true, Min = -ThreeDSelection.MaxHeight, Max = ThreeDSelection.MaxHeight,
+                    };
+                    ThreeDWindow(owner, win, objects, spec,
+                        (form, e) => objects.Stack(e.Given ? e.Value : 0, StartUndoEntry),
+                        form =>
+                        {
+                            SizeEntry e;
+                            if (form.TryGet(out e)) { _settings.StackGap = e.Given ? e.Value : 0; _settings.Save(); }
+                        });
+                    return;
+                }
+                double[] span = objects.HeightRange();
+                string current = objects.Count == 1 ? Strings.T("height.current", ThreeDSelection.Pt(objects.FirstHeight))
+                    : Math.Abs(span[1] - span[0]) < 0.005 ? Strings.T("height.current.same", objects.Count, ThreeDSelection.Pt(span[0]))
+                    : Strings.T("height.current.many", objects.Count, ThreeDSelection.Pt(span[0]), ThreeDSelection.Pt(span[1]), ThreeDSelection.Pt(objects.FirstHeight));
+                spec = new ThreeDValueForm.Spec
+                {
+                    Title = Strings.T("height.title"), Current = current, Caption = Strings.T("height.caption"),
+                    Hint = Strings.T(objects.Count > 1 ? "height.hint.many" : "height.hint"), Invalid = Strings.T("height.invalid"),
+                    Note = Strings.T("threed.note"), Warning = objects.AllFlat ? Strings.T("threed.flat") : null,
+                    Start = objects.FirstHeight, Min = -ThreeDSelection.MaxHeight, Max = ThreeDSelection.MaxHeight,
+                };
+                ThreeDWindow(owner, win, objects, spec, (form, e) => objects.MoveTo(e.Given ? e.Value : objects.FirstHeight, StartUndoEntry), null);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T(title), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>
+        /// Shows one of the 3-D windows, with the objects following on the slide while the user types.
+        /// OK applies the value once more (and <paramref name="accepted"/> remembers the settings);
+        /// Cancel takes the preview's undo step back.
+        /// </summary>
+        private void ThreeDWindow(IWin32Window owner, PowerPoint.DocumentWindow win, ThreeDSelection objects, ThreeDValueForm.Spec spec,
+                                  Action<ThreeDValueForm, SizeEntry> apply, Action<ThreeDValueForm> accepted)
+        {
+            bool ok = false;
+            try
+            {
+                using (var dlg = new ThreeDValueForm(spec, owner))
+                {
+                    ThreeDValueForm form = dlg;
+                    dlg.ValueTyped += delegate
+                    {
+                        SizeEntry e;
+                        if (!form.TryGet(out e)) return;
+                        apply(form, e);
+                        HostIdle.Soon();            // the objects have changed: have the slide show it now
+                    };
+                    double[] extent = objects.Extent();
+                    if (extent != null) dlg.KeepClear = OnScreen(win, extent);
+                    ok = dlg.ShowDialog(owner) == DialogResult.OK;
+                    if (ok)
+                    {
+                        SizeEntry e;
+                        if (dlg.TryGet(out e)) apply(dlg, e);
+                        if (accepted != null) accepted(dlg);
+                    }
+                }
+            }
+            finally
+            {
+                if (!ok && objects.Changed)
+                {
+                    // as in the Width and Height window: undo the preview's step, by hand if that did not do it
+                    try { _app.CommandBars.ExecuteMso("Undo"); } catch { }
+                    if (!objects.AsBefore()) objects.Restore();
+                }
             }
         }
 

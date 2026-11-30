@@ -9,6 +9,9 @@ namespace PptSelectionExport
     /// <summary>The glyphs of the size commands.</summary>
     internal enum SizeIcon { Resize, Same, Width, WidthRatio, Height, HeightRatio }
 
+    /// <summary>The glyphs of the 3-D group.</summary>
+    internal enum ThreeDIcon { SpinXLeft, SpinXRight, SpinYUp, SpinYDown, SpinZAnticlockwise, SpinZClockwise, Step, Depth, Height, Stack, StackGap, SameHeight, Order }
+
     /// <summary>Ribbon icons, drawn in code so the add-in is a single DLL.</summary>
     internal static class Icons
     {
@@ -636,6 +639,174 @@ namespace PptSelectionExport
                         down(1, 15);
                         break;
                 }
+            }
+            return bmp;
+        }
+
+        // ------------------------------------------------------------ 3-D
+
+        /// <summary>
+        /// Glyphs of the 3-D group. The turning ones show the axis and a ring around it, the part of
+        /// the ring behind the axis faint and the front part an arrow the way the front of the object
+        /// goes; the others show flat slabs seen from above.
+        /// </summary>
+        public static Bitmap ThreeD(ThreeDIcon icon, int logical)
+        {
+            int px = (int)Math.Round(logical * Scale);
+            float u = px / 16f;
+            var bmp = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (var red = new SolidBrush(AlignRed))
+            using (var mid = new SolidBrush(Color.FromArgb(160, AlignRed)))
+            using (var light = new SolidBrush(Color.FromArgb(70, AlignRed)))
+            using (var pen = new Pen(AlignRed, Math.Max(1f, 1.4f * u)))
+            using (var faint = new Pen(Color.FromArgb(95, AlignRed), Math.Max(1f, 1.2f * u)))
+            using (var thin = new Pen(AlignRed, Math.Max(1f, 1f * u)))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                switch (icon)
+                {
+                    case ThreeDIcon.SpinXLeft:
+                    case ThreeDIcon.SpinXRight:
+                    case ThreeDIcon.SpinYUp:
+                    case ThreeDIcon.SpinYDown:
+                        // drawn as "X left": the axis upright, the front of the ring an arrow going left.
+                        // Right is that mirrored; up and down are left and right turned a quarter clockwise.
+                        if (icon == ThreeDIcon.SpinYUp || icon == ThreeDIcon.SpinYDown)
+                        {
+                            g.TranslateTransform(px / 2f, px / 2f);
+                            g.RotateTransform(90);
+                            g.TranslateTransform(-px / 2f, -px / 2f);
+                        }
+                        if (icon == ThreeDIcon.SpinXRight || icon == ThreeDIcon.SpinYDown)
+                        {
+                            g.TranslateTransform(px, 0);
+                            g.ScaleTransform(-1, 1);
+                        }
+                        ArcArrow(g, faint, null, u, 8, 8, 6.3f, 3.6f, 180, 180);                  // behind the axis
+                        using (var axisPen = new Pen(Color.FromArgb(210, AlignRed), Math.Max(1f, 1.1f * u)))
+                            g.DrawLine(axisPen, 8 * u, 0.6f * u, 8 * u, 15.4f * u);
+                        using (var front = new Pen(AlignRed, Math.Max(1.5f, 1.8f * u)) { StartCap = LineCap.Round })
+                            ArcArrow(g, front, red, u, 8, 8, 6.3f, 3.6f, 15, 140);              // in front: right to left
+                        break;
+                    case ThreeDIcon.SpinZAnticlockwise:
+                    case ThreeDIcon.SpinZClockwise:
+                        if (icon == ThreeDIcon.SpinZAnticlockwise)
+                        {
+                            g.TranslateTransform(px, 0);
+                            g.ScaleTransform(-1, 1);
+                        }
+                        g.FillEllipse(red, 6.3f * u, 6.3f * u, 3.4f * u, 3.4f * u);   // the axis, seen end on
+                        using (var ringPen = new Pen(AlignRed, Math.Max(1.5f, 1.6f * u)) { StartCap = LineCap.Round })
+                            ArcArrow(g, ringPen, red, u, 8, 8, 6f, 6f, -40, 255);       // clockwise, into the gap at the top
+                        break;
+                    case ThreeDIcon.Step:
+                        g.DrawLine(pen, 1.5f * u, 14f * u, 15f * u, 14f * u);
+                        g.DrawLine(pen, 1.5f * u, 14f * u, 12.5f * u, 3f * u);
+                        g.DrawArc(thin, -5.5f * u, 7f * u, 14f * u, 14f * u, -45, 45);
+                        break;
+                    case ThreeDIcon.Depth:
+                        Slab(g, red, mid, light, u, 8, 2.5f, 6.5f, 3f, 6.5f);
+                        break;
+                    case ThreeDIcon.Height:
+                        g.DrawLine(faint, 0.5f * u, 15f * u, 15.5f * u, 15f * u);              // the ground
+                        Slab(g, red, mid, light, u, 8, 1f, 6.5f, 2.5f, 1.8f);
+                        g.DrawLine(thin, 8 * u, 14.6f * u, 8 * u, 9f * u);
+                        g.FillPolygon(red, new[] { P(5.8f, 9.6f, u), P(8f, 6.9f, u), P(10.2f, 9.6f, u) });
+                        break;
+                    case ThreeDIcon.Stack:
+                        Slab(g, red, mid, light, u, 8, 9.2f, 6.5f, 2.5f, 2.3f);
+                        Slab(g, red, mid, light, u, 8, 5.6f, 6.5f, 2.5f, 2.3f);
+                        Slab(g, red, mid, light, u, 8, 2.0f, 6.5f, 2.5f, 2.3f);
+                        break;
+                    case ThreeDIcon.StackGap:
+                        Slab(g, red, mid, light, u, 8, 10.6f, 6.5f, 2.5f, 1.4f);
+                        Slab(g, red, mid, light, u, 8, 5.8f, 6.5f, 2.5f, 1.4f);
+                        Slab(g, red, mid, light, u, 8, 1.0f, 6.5f, 2.5f, 1.4f);
+                        break;
+                    case ThreeDIcon.SameHeight:
+                        Slab(g, red, mid, light, u, 4.2f, 5.5f, 3.6f, 1.6f, 3f);
+                        Slab(g, red, mid, light, u, 11.8f, 5.5f, 3.6f, 1.6f, 3f);
+                        using (var dash = new Pen(AlignRed, Math.Max(1f, 1f * u)) { DashPattern = new[] { 2f, 1.5f } })
+                            g.DrawLine(dash, 0.3f * u, 7.1f * u, 15.7f * u, 7.1f * u);
+                        break;
+                    default:   // order by height: a high slab in front of a low one
+                        Slab(g, light, light, light, u, 6.5f, 7.5f, 5.5f, 2.2f, 2.5f);
+                        Slab(g, red, mid, light, u, 9.5f, 3.5f, 5.5f, 2.2f, 2.5f);
+                        break;
+                }
+            }
+            return bmp;
+        }
+
+        /// <summary>
+        /// An arc of the ellipse round (cx, cy) with half-axes rx, ry, from <paramref name="start"/>
+        /// degrees on (clockwise on screen) over <paramref name="sweep"/> degrees, in units of a 16 × 16
+        /// grid; with a brush, it ends in an arrowhead pointing the way it goes.
+        /// </summary>
+        private static void ArcArrow(Graphics g, Pen pen, Brush head, float u, float cx, float cy, float rx, float ry, float start, float sweep)
+        {
+            const int steps = 24;
+            var pts = new PointF[steps + 1];
+            for (int i = 0; i <= steps; i++)
+            {
+                double t = (start + sweep * i / steps) * Math.PI / 180;
+                pts[i] = P(cx + rx * (float)Math.Cos(t), cy + ry * (float)Math.Sin(t), u);
+            }
+            g.DrawLines(pen, pts);
+            if (head == null) return;
+            double e = (start + sweep) * Math.PI / 180;
+            float dx = -rx * (float)Math.Sin(e) * Math.Sign(sweep), dy = ry * (float)Math.Cos(e) * Math.Sign(sweep);
+            float len = (float)Math.Sqrt(dx * dx + dy * dy);
+            dx /= len; dy /= len;
+            PointF end = pts[steps];
+            float h = 4.4f * u, w = 2.8f * u;
+            g.FillPolygon(head, new[]
+            {
+                new PointF(end.X + dx * h * 0.75f, end.Y + dy * h * 0.75f),
+                new PointF(end.X - dx * h * 0.25f - dy * w, end.Y - dy * h * 0.25f + dx * w),
+                new PointF(end.X - dx * h * 0.25f + dy * w, end.Y - dy * h * 0.25f - dx * w),
+            });
+        }
+
+        /// <summary>A flat slab seen from above: a diamond for the top (centre cx, top at y), half-sizes hx and hy, and its sides below.</summary>
+        private static void Slab(Graphics g, Brush front, Brush side, Brush top, float u, float cx, float y, float hx, float hy, float thick)
+        {
+            PointF n = P(cx, y, u), e = P(cx + hx, y + hy, u), s = P(cx, y + 2 * hy, u), w = P(cx - hx, y + hy, u);
+            PointF s2 = P(cx, y + 2 * hy + thick, u), e2 = P(cx + hx, y + hy + thick, u), w2 = P(cx - hx, y + hy + thick, u);
+            g.FillPolygon(front, new[] { w, s, s2, w2 });
+            g.FillPolygon(side, new[] { s, e, e2, s2 });
+            g.FillPolygon(top, new[] { n, e, s, w });
+            using (var edge = new Pen(Color.FromArgb(200, AlignRed), Math.Max(1f, 0.8f * u)) { LineJoin = LineJoin.Round })
+                g.DrawPolygon(edge, new[] { n, e, s, w });
+        }
+
+        /// <summary>A sample in the Thickness list: a bar seen from a little above, as thick as the depth (on a log scale).</summary>
+        public static Bitmap DepthSample(float points)
+        {
+            const int width = 66, height = 18;
+            int w = (int)Math.Round(width * Scale), h = (int)Math.Round(height * Scale);
+            var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            float t = points <= 0 ? 0 : (float)Math.Min(9.5, 9.5 * Math.Log(1 + points) / Math.Log(101));
+            float top = (height - 4.5f - t) / 2f;
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (var front = new SolidBrush(Color.FromArgb(210, AlignRed)))
+            using (var side = new SolidBrush(Color.FromArgb(130, AlignRed)))
+            using (var face = new SolidBrush(Color.FromArgb(40, AlignRed)))
+            using (var outline = new Pen(AlignRed, 1.2f) { LineJoin = LineJoin.Round })
+            {
+                g.ScaleTransform(w / (float)width, h / (float)height);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                PointF a = new PointF(9, top), b = new PointF(62, top), c = new PointF(57, top + 4.5f), d = new PointF(4, top + 4.5f);
+                if (t > 0)
+                {
+                    g.FillPolygon(front, new[] { d, c, new PointF(c.X, c.Y + t), new PointF(d.X, d.Y + t) });
+                    g.FillPolygon(side, new[] { c, b, new PointF(b.X, b.Y + t), new PointF(c.X, c.Y + t) });
+                }
+                g.FillPolygon(face, new[] { a, b, c, d });
+                g.DrawPolygon(outline, new[] { a, b, c, d });
             }
             return bmp;
         }

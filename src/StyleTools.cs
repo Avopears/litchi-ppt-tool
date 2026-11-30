@@ -167,7 +167,7 @@ namespace PptSelectionExport
         {
             points = float.NaN;
             if (text == null) return false;
-            string t = text.Trim().ToLowerInvariant().Replace("磅", "").Replace("pt", "").Replace(',', '.').Trim();
+            string t = text.Trim().ToLowerInvariant().Replace("磅", "").Replace("pt", "").Replace("°", "").Replace("度", "").Replace(',', '.').Trim();
             float v;
             if (!float.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) return false;
             if (float.IsNaN(v) || float.IsInfinity(v) || v < min || v > max) return false;

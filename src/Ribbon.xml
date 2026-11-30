@@ -195,6 +195,56 @@
           <button id="btnMatrixCut" label="{{matrix.cut.label}}" getImage="GetImage" onAction="OnMatrixCut"
                   screentip="{{matrix.cut.tip}}" supertip="{{matrix.cut.super}}" />
         </group>
+        <!-- 3-D: turn objects about their own axes (PowerPoint's own X / Y / Z only do that for X),
+             their thickness, and their height above the ground; three to a column like Shape & Font -->
+        <group id="grpThreeD" label="{{grp.threed}}" getImage="GetImage">
+          <!-- each axis: a button for one way and one for the other, then its name (icons first, words after,
+               as everywhere else). Columns of three line up: left / up / anticlockwise, the other ways, the names -->
+          <button id="btnSpinXNeg" label="{{spin.x.neg}}" showLabel="false" getImage="GetImage" onAction="OnSpin"
+                  screentip="{{spin.x.neg}}" supertip="{{spin.x.super}}" />
+          <button id="btnSpinYNeg" label="{{spin.y.neg}}" showLabel="false" getImage="GetImage" onAction="OnSpin"
+                  screentip="{{spin.y.neg}}" supertip="{{spin.y.super}}" />
+          <button id="btnSpinZNeg" label="{{spin.z.neg}}" showLabel="false" getImage="GetImage" onAction="OnSpin"
+                  screentip="{{spin.z.neg}}" supertip="{{spin.z.super}}" />
+          <button id="btnSpinXPos" label="{{spin.x.pos}}" showLabel="false" getImage="GetImage" onAction="OnSpin"
+                  screentip="{{spin.x.pos}}" supertip="{{spin.x.super}}" />
+          <button id="btnSpinYPos" label="{{spin.y.pos}}" showLabel="false" getImage="GetImage" onAction="OnSpin"
+                  screentip="{{spin.y.pos}}" supertip="{{spin.y.super}}" />
+          <button id="btnSpinZPos" label="{{spin.z.pos}}" showLabel="false" getImage="GetImage" onAction="OnSpin"
+                  screentip="{{spin.z.pos}}" supertip="{{spin.z.super}}" />
+          <labelControl id="lblSpinX" label="{{spin.x.label}}" screentip="{{spin.x.tip}}" supertip="{{spin.x.super}}" />
+          <labelControl id="lblSpinY" label="{{spin.y.label}}" screentip="{{spin.y.tip}}" supertip="{{spin.y.super}}" />
+          <labelControl id="lblSpinZ" label="{{spin.z.label}}" screentip="{{spin.z.tip}}" supertip="{{spin.z.super}}" />
+          <!-- the step as a list like Thickness and Height below it, so the column lines up; the current one is
+               marked in the list (and named in the tooltip), and Other Angle… takes any angle -->
+          <gallery id="galSpinStep" label="{{spin.step.label}}" getImage="GetImage" columns="4"
+                   showItemImage="false" showItemLabel="true" invalidateContentOnDrop="true"
+                   getItemCount="GetSpinStepCount" getItemID="GetSpinStepId" getItemLabel="GetSpinStepLabel"
+                   getSelectedItemIndex="GetSpinStepIndex" onAction="OnSpinStepPicked"
+                   screentip="{{spin.step.tip}}" getSupertip="GetSpinStepSupertip">
+            <button id="btnSpinStepMore" label="{{spin.step.more}}" onAction="OnSpinStepMore" />
+          </gallery>
+          <gallery id="galDepth" label="{{depth.label}}" getImage="GetImage" columns="1" itemWidth="66" itemHeight="18"
+                   showItemLabel="true" getItemCount="GetDepthCount" getItemID="GetDepthId" getItemImage="GetDepthImage"
+                   getItemLabel="GetDepthLabel" onAction="OnDepthPicked"
+                   screentip="{{depth.tip}}" supertip="{{depth.super}}">
+            <button id="btnDepthMore" label="{{depth.more}}" onAction="OnDepthMore" />
+          </gallery>
+          <menu id="mnuHeight" label="{{height.label}}" getImage="GetImage" itemSize="normal"
+                screentip="{{height.tip}}" supertip="{{height.super}}">
+            <button id="btnHeightSet" label="{{height.set}}" getImage="GetImage" onAction="OnHeight"
+                    screentip="{{height.set}}" supertip="{{height.set.super}}" />
+            <button id="btnStack" label="{{height.stack}}" getImage="GetImage" onAction="OnHeight"
+                    screentip="{{height.stack}}" supertip="{{height.stack.super}}" />
+            <button id="btnStackGap" label="{{height.stackgap}}" getImage="GetImage" onAction="OnHeight"
+                    screentip="{{height.stackgap}}" supertip="{{height.stackgap.super}}" />
+            <menuSeparator id="sepHeight" />
+            <button id="btnHeightSame" label="{{height.same}}" getImage="GetImage" onAction="OnHeight"
+                    screentip="{{height.same}}" supertip="{{height.same.super}}" />
+            <button id="btnHeightOrder" label="{{height.order}}" getImage="GetImage" onAction="OnHeight"
+                    screentip="{{height.order}}" supertip="{{height.order.super}}" />
+          </menu>
+        </group>
         <!-- the size of the slides -->
         <group id="grpSlide" label="{{grp.slide}}">
           <button id="btnSlideSize" label="{{size.label}}" size="large" getImage="GetImage" onAction="OnSlideSize"

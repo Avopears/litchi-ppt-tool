@@ -43,6 +43,12 @@ namespace PptSelectionExport
         public bool MatrixByPosition = false;
         /// <summary>"Matrix cut": how many pieces across and down.</summary>
         public int CutColumns = 3, CutRows = 3;
+        /// <summary>3-D: how many degrees one click of a turning button turns (0.1 to 180).</summary>
+        public double SpinStep = 15;
+        /// <summary>3-D "Thickness": whether the bottom stays where it is (the face rises) instead of the face.</summary>
+        public bool DepthKeepBottom = false;
+        /// <summary>3-D "Stack with Gaps": the gap in points.</summary>
+        public double StackGap = 10;
         /// <summary>Colours chosen in the colour picker, most recent first.</summary>
         public readonly List<Color> RecentColors = new List<Color>();
         private const int MaxRecent = 12;
@@ -116,6 +122,12 @@ namespace PptSelectionExport
                     if (cut >= 1 && cut <= MatrixCut.MaxCount) s.CutColumns = cut;
                     cut = Convert.ToInt32(k.GetValue("CutRows", 3), CultureInfo.InvariantCulture);
                     if (cut >= 1 && cut <= MatrixCut.MaxCount) s.CutRows = cut;
+                    double step;
+                    if (double.TryParse(Convert.ToString(k.GetValue("SpinStep", "15"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out step)
+                        && step >= 0.1 && step <= 180) s.SpinStep = step;
+                    s.DepthKeepBottom = Convert.ToInt32(k.GetValue("DepthKeepBottom", 0), CultureInfo.InvariantCulture) != 0;
+                    if (double.TryParse(Convert.ToString(k.GetValue("StackGap", "10"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out gap)
+                        && gap >= -ThreeDSelection.MaxHeight && gap <= ThreeDSelection.MaxHeight) s.StackGap = gap;
                     int dpi = Convert.ToInt32(k.GetValue("Dpi", 300), CultureInfo.InvariantCulture);
                     if (dpi >= 48 && dpi <= 1200) s.Dpi = dpi;
                     Color c;
@@ -158,6 +170,9 @@ namespace PptSelectionExport
                     k.SetValue("MatrixByPosition", MatrixByPosition ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("CutColumns", CutColumns, RegistryValueKind.DWord);
                     k.SetValue("CutRows", CutRows, RegistryValueKind.DWord);
+                    k.SetValue("SpinStep", SpinStep.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
+                    k.SetValue("DepthKeepBottom", DepthKeepBottom ? 1 : 0, RegistryValueKind.DWord);
+                    k.SetValue("StackGap", StackGap.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                 }
             }
             catch { }

@@ -35,6 +35,10 @@ namespace PptSelectionExport
         private const string AlignRefZh = "只选一个对象时对齐到幻灯片；打开“对齐到对象”后，以第一个选中的对象为准，它本身不动。";
         private const string AlignRefEn = " One object on its own is aligned to the slide. With Align to Object on, the first object you selected stays put and the others align to it.";
 
+        // the part the three turning tooltips share
+        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴。每次转的角度在“步长”里选；选了多个对象或组合时，每个对象各自绕自己的轴转。每次单击都可以用 Ctrl+Z 撤销。";
+        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's. Choose how far in Step. With several objects or a group selected, each one turns about its own axes. Ctrl+Z undoes each click.";
+
         // the part every boolean tooltip shares
         private const string MergeRefZh = "结果沿用第一个选中的形状的格式（填充、线条）：先单击它，再按住 Shift 或 Ctrl 单击其他形状。至少选 2 个形状。";
         private const string MergeRefEn = " The result keeps the format of the first shape you select: click it first, then Shift- or Ctrl-click the others. Select at least 2 shapes.";
@@ -272,6 +276,101 @@ namespace PptSelectionExport
             { "matrix.cut.super", new[] {
                 "把选中的一张图片或一个封闭形状，按横向个数 × 纵向个数切成小块，每块都是独立的对象，拼在一起和原来一样。切完后小块处于选中状态，可以接着用“矩阵布局”拉开间距。\n\n图片的每一块仍然是图片（共用同一份图像，文件不会变大）。形状是用“相交”切出来的：保留填充和轮廓，形状没覆盖到的格子不会产生小块，形状上的文字切不开会被去掉。一次 Ctrl+Z 可以撤回。",
                 "Cuts the selected picture or closed shape into pieces, so many across by so many down. Each piece is an object of its own, and together they look like the original. The pieces are selected afterwards, so Matrix Layout can spread them apart.\n\nEach piece of a picture is still a picture (they share one image, so the file does not grow). A shape is cut with Intersect: fill and outline are kept, cells the shape does not reach give no piece, and text on the shape cannot be cut and is left out. One Ctrl+Z takes it back." } },
+
+            // ---- ribbon: 3-D
+            { "grp.threed", new[] { "3D", "3D" } },
+            { "spin.x.label", new[] { "X 自转", "Turn X" } },
+            { "spin.y.label", new[] { "Y 自转", "Turn Y" } },
+            { "spin.z.label", new[] { "Z 自转", "Turn Z" } },
+            { "spin.x.tip", new[] { "绕自己的竖轴转（X）", "Turn about its own vertical axis (X)" } },
+            { "spin.y.tip", new[] { "绕自己的横轴转（Y）", "Turn about its own horizontal axis (Y)" } },
+            { "spin.z.tip", new[] { "在自己的平面里转（Z）", "Turn in its own plane (Z)" } },
+            { "spin.x.neg", new[] { "X 向左转", "Turn X Left" } },
+            { "spin.x.pos", new[] { "X 向右转", "Turn X Right" } },
+            { "spin.y.neg", new[] { "Y 向上转", "Turn Y Up" } },
+            { "spin.y.pos", new[] { "Y 向下转", "Turn Y Down" } },
+            { "spin.z.neg", new[] { "Z 逆时针转", "Turn Z Anticlockwise" } },
+            { "spin.z.pos", new[] { "Z 顺时针转", "Turn Z Clockwise" } },
+            { "spin.x.super", new[] {
+                "让选中的对象绕它自己的竖轴转一个步长：左边的按钮让正面向左转，右边的向右转。对象正对屏幕时，和改 PowerPoint 三维旋转里的“X 旋转”一样。" + SpinRefZh,
+                "Turns the selected objects about their own vertical axis by one step: the left button turns the face to the left, the right one to the right. For an object that faces you, this is what PowerPoint's X Rotation does." + SpinRefEn } },
+            { "spin.y.super", new[] {
+                "让选中的对象绕它自己的横轴转一个步长：左边的按钮让正面向上转，右边的向下转。对象正对屏幕时，和改 PowerPoint 三维旋转里的“Y 旋转”一样。" + SpinRefZh,
+                "Turns the selected objects about their own horizontal axis by one step: the left button turns the face up, the right one down. For an object that faces you, this is what PowerPoint's Y Rotation does." + SpinRefEn } },
+            { "spin.z.super", new[] {
+                "让选中的对象在它自己的平面里转一个步长（像转盘一样）：左边的按钮逆时针转，右边的顺时针转。对象正对屏幕时，和改 PowerPoint 三维旋转里的“Z 旋转”一样。" + SpinRefZh,
+                "Turns the selected objects round in their own plane by one step (like a turntable): the left button anticlockwise, the right one clockwise. For an object that faces you, this is what PowerPoint's Z Rotation does." + SpinRefEn } },
+            { "spin.step.label", new[] { "步长", "Step" } },
+            { "spin.step.tip", new[] { "每次转多少度", "Degrees per click" } },
+            { "spin.step.super", new[] {
+                "X / Y / Z 自转每点一次转的角度，现在是 {0}°。列表里没有想要的，点“其他度数…”自己输入。",
+                "How far one click of a turning button turns: now {0}°. For an angle that is not in the list, choose Other Angle…" } },
+            { "spin.step.more", new[] { "其他度数…", "Other Angle…" } },
+            { "spin.step.title", new[] { "步长", "Step" } },
+            { "spin.step.caption", new[] { "每次转的角度（度）", "Degrees per click" } },
+            { "spin.step.hint", new[] { "请输入 0.1 到 180 之间的角度，例如 7.5", "Enter an angle from 0.1 to 180, for example 7.5" } },
+            { "spin.title", new[] { "三维自转", "3-D turn" } },
+            { "spin.skipped", new[] {
+                "有 {0} 个对象没有转：PowerPoint 不能给它们三维旋转（比如表格）。",
+                "{0} objects were not turned: PowerPoint cannot turn them in 3-D (tables, for example)." } },
+            { "depth.label", new[] { "厚度", "Thickness" } },
+            { "depth.tip", new[] { "三维厚度", "3-D thickness" } },
+            { "depth.super", new[] {
+                "设置选中对象的三维厚度，也就是 PowerPoint 三维格式里的“深度”：正面不动，往后加厚（在“其他厚度…”里可以改成底面不动、向上加厚）。0 表示去掉厚度。\n\n正对着屏幕、没有转过的对象看不出厚度，先用 X 或 Y 自转转一下。选了组合时，组合里的每个对象都改。",
+                "Sets the 3-D thickness of the selected objects, PowerPoint's Depth: the face stays and the object gets thicker behind it (More Thickness… can keep the bottom instead and raise the face). 0 takes the thickness away.\n\nAn object that faces you straight on shows no thickness: turn it with Turn X or Turn Y first. For a group, every object in it changes." } },
+            { "depth.more", new[] { "其他厚度…", "More Thickness…" } },
+            { "depth.title", new[] { "厚度", "Thickness" } },
+            { "depth.caption", new[] { "厚度（磅）", "Thickness (pt)" } },
+            { "depth.current", new[] { "现在厚 {0} 磅", "Now {0} pt thick" } },
+            { "depth.current.many", new[] { "选中了 {0} 个对象，厚 {1} ～ {2} 磅", "{0} objects selected, {1} to {2} pt thick" } },
+            { "depth.current.same", new[] { "选中了 {0} 个对象，都厚 {1} 磅", "{0} objects selected, all {1} pt thick" } },
+            { "depth.check", new[] { "底面不动，向上加厚", "Keep the bottom, raise the face" } },
+            { "depth.hint", new[] { "输入 0 去掉厚度", "0 takes the thickness away" } },
+            { "depth.hint.many", new[] { "所有对象都用这个厚度；50% 表示各自减半", "Every object gets this thickness; 50% halves each" } },
+            { "depth.invalid", new[] { "请输入 0 到 9600 磅之间的厚度，或者百分比", "Enter a thickness from 0 to 9600 pt, or a percentage" } },
+            { "threed.note", new[] { "也可以输入 2 毫米、0.5 厘米；↑ ↓ 每次 1 磅", "Also 2 mm or 0.5 cm; Up and Down step 1 pt" } },
+            { "threed.flat", new[] { "正对屏幕的对象看不出变化，先用 X 或 Y 自转转一下", "Straight on this cannot be seen: use Turn X or Y first" } },
+            { "height.label", new[] { "高度", "Height" } },
+            { "height.tip", new[] { "距地面高度", "Distance from ground" } },
+            { "height.super", new[] {
+                "选中对象在三维空间里的高度，也就是 PowerPoint 三维旋转里的“距地面高度”。它沿对象自己的法线方向，跟着对象一起转；厚度从这个高度往下长。几个对象要一层压一层时，用“依次叠放”。",
+                "How high the selected objects stand in 3-D, PowerPoint's Distance from Ground. It goes along the object's own normal and turns with it; the thickness grows down from this height. To put objects one on top of the other, use Stack." } },
+            { "height.set", new[] { "设置高度…", "Set Height…" } },
+            { "height.set.super", new[] {
+                "输入选中对象的距地面高度（磅），边输入边在幻灯片上预览。选了多个对象时，第一个选中的对象到这个高度，其他对象跟着移动同样的距离，相对高度不变。",
+                "Type how high the selected objects stand, in points, previewed on the slide as you type. With several objects selected, the first one selected goes to this height and the others move as far, so their heights relative to each other stay." } },
+            { "height.stack", new[] { "依次叠放", "Stack" } },
+            { "height.stack.super", new[] {
+                "让选中的对象一层压一层：按现在从下到上的顺序（一样高时按选中的先后），每个对象的底面贴在下面一个的顶面上，最下面的不动。同时把高的对象排到前面，让它挡住低的。改过厚度以后再点一次，就又贴紧了。",
+                "Puts the selected objects one on top of the other: in the order they are in from the bottom up (objects at the same height in the order you selected them), each one's bottom on the top of the one below; the lowest stays. The higher ones are also put in front, so that they cover the lower ones. Click it again after changing a thickness and they touch again." } },
+            { "height.stackgap", new[] { "叠放并留间距…", "Stack with Gaps…" } },
+            { "height.stackgap.super", new[] {
+                "和“依次叠放”一样，但层与层之间留出你输入的间距（磅），边输入边预览，适合做分层的爆炸图。",
+                "Like Stack, with the gap you type (in points) between the layers, previewed as you type: for exploded views of layers." } },
+            { "height.same", new[] { "统一高度", "Same Height" } },
+            { "height.same.super", new[] {
+                "所有选中的对象都放到第一个选中的对象的高度。",
+                "Puts every selected object at the height of the first one selected." } },
+            { "height.order", new[] { "按高度排前后", "Order by Height" } },
+            { "height.order.super", new[] {
+                "按离你的远近重新排列选中对象的前后次序：近的（通常是高的）在前面。PowerPoint 按前后次序一个个画三维对象，不管谁离得近，所以叠在一起的对象要这样排才对。只在选中的对象之间调换，其他对象的位置不变。",
+                "Reorders the selected objects by how near they are to you: the nearest (usually the highest) in front. PowerPoint draws 3-D objects one after the other in their stacking order, whichever is nearer, so objects on top of each other only look right in this order. Only the selected objects change places among themselves; other shapes keep theirs." } },
+            { "height.title", new[] { "高度", "Height" } },
+            { "height.caption", new[] { "距地面高度（磅）", "Distance from ground (pt)" } },
+            { "height.current", new[] { "现在距地面 {0} 磅", "Now {0} pt from the ground" } },
+            { "height.current.many", new[] { "{0} 个对象，高 {1} ～ {2} 磅，第一个 {3} 磅", "{0} objects, {1} to {2} pt high; the first {3} pt" } },
+            { "height.current.same", new[] { "选中了 {0} 个对象，都距地面 {1} 磅", "{0} objects selected, all {1} pt from the ground" } },
+            { "height.hint", new[] { "沿对象自己的法线移动，可以是负数", "Along the object's own normal; may be negative" } },
+            { "height.hint.many", new[] { "其他对象跟着一起移动，相对高度不变", "The others move with it, keeping their heights apart" } },
+            { "height.invalid", new[] { "请输入 -2880 到 2880 磅之间的高度", "Enter a height from -2880 to 2880 pt" } },
+            { "stack.title", new[] { "叠放并留间距", "Stack with gaps" } },
+            { "stack.caption", new[] { "层与层之间的间距（磅）", "Gap between the layers (pt)" } },
+            { "stack.current", new[] { "选中了 {0} 个对象，按现在从下到上的顺序叠放", "{0} objects, stacked in the order they are in now" } },
+            { "stack.hint", new[] { "最下面的不动；0 就是贴紧", "The lowest stays; 0 makes them touch" } },
+            { "stack.invalid", new[] { "请输入 -2880 到 2880 磅之间的间距", "Enter a gap from -2880 to 2880 pt" } },
+            { "height.selecttwo", new[] {
+                "请至少选择 2 个对象（组合里的每个对象也算一个）。",
+                "Select at least 2 objects (each object in a group counts)." } },
 
             // ---- ribbon: slide size
             { "grp.slide", new[] { "幻灯片", "Slide" } },
