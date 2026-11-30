@@ -195,7 +195,8 @@ namespace PptSelectionExport
                 // another window): what the user does there wins; the strip goes at once, before PowerPoint acts on
                 // it, so that the end of the movement cannot take PowerPoint back to the slide it was passing
                 var info = (MOUSEHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MOUSEHOOKSTRUCT));
-                if (_strip == null || info.hwnd != _strip.Handle)
+                bool ours = info.hwnd == _ownClickWindow && Environment.TickCount - _ownClickUntil < 0 && _pane.Contains(new Point(info.pt.X, info.pt.Y));
+                if (!ours && (_strip == null || info.hwnd != _strip.Handle))
                 {
                     Log("a click elsewhere in PowerPoint while " + _state);
                     Abandon();
@@ -213,8 +214,18 @@ namespace PptSelectionExport
                             info.hwnd.ToInt64(), _strip == null ? 0 : _strip.Handle.ToInt64(), Modifiers()));
                     if (_strip != null && _state != State.Off && info.hwnd == _strip.Handle)
                     {
-                        // a wheel that is PowerPoint's (Ctrl to zoom, Shift across) but came to the strip: the strip makes
-                        // way and the wheel goes on to the window under it, as if the strip had never been there
+                        // a wheel that is PowerPoint's (Ctrl to zoom, Shift across) but came to the strip: PowerPoint goes to
+                        // the slide in view (while moving it is still on the one the scroll began on), the strip makes way
+                        // and the wheel goes on to the window under it, as if the strip had never been there
+                        try
+                        {
+                            if (_state == State.Scrolling || _state == State.Resting)
+                            {
+                                int k = SlideAtMiddle();
+                                if (_win.View.Slide.SlideID != _ids[k - 1]) GoTo(k);
+                            }
+                        }
+                        catch { }
                         Abandon();
                         IntPtr under = WindowFromPoint(info.pt);
                         Keys mods = Modifiers();
@@ -236,22 +247,25 @@ namespace PptSelectionExport
             {
                 int vk = wParam.ToInt32();
                 bool modifier = vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C || vk == 0x14;
-                if (!modifier) { try { _replay = false; HandBackNow(); } catch { Abandon(); } }
+                if (!modifier) { try { HandBackNow(); } catch { Abandon(); } }
             }
             return CallNextHookEx(_keyHook, code, wParam, lParam);
         }
 
         /// <summary>
-        /// Ctrl, Shift and Alt as they are on the keyboard now. Not Control.ModifierKeys: that is the key state of
-        /// PowerPoint's thread as of the last key message it read, which is old when the wheel turns over a
-        /// PowerPoint window that is not the active one (Alt still down from the Alt+Tab that left it).
+        /// Ctrl, Shift and Alt for the wheel message being read. While PowerPoint has the keyboard: as its thread has
+        /// them, in order with the keys before the notch (a Ctrl let go right after the notch still counts; on the
+        /// keyboard it is already up). Otherwise as they are on the keyboard now: a PowerPoint window that is not the
+        /// active one gets no keys, and its thread's state is old (Alt still down from the Alt+Tab that left it).
         /// </summary>
         private static Keys Modifiers()
         {
+            bool ours = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero) == GetCurrentThreadId();
+            Func<int, bool> down = vk => ((ours ? GetKeyState(vk) : GetAsyncKeyState(vk)) & 0x8000) != 0;
             Keys k = Keys.None;
-            if ((GetAsyncKeyState(0x11) & 0x8000) != 0) k |= Keys.Control;
-            if ((GetAsyncKeyState(0x10) & 0x8000) != 0) k |= Keys.Shift;
-            if ((GetAsyncKeyState(0x12) & 0x8000) != 0) k |= Keys.Alt;
+            if (down(0x11)) k |= Keys.Control;
+            if (down(0x10)) k |= Keys.Shift;
+            if (down(0x12)) k |= Keys.Alt;
             return k;
         }
 
@@ -266,7 +280,6 @@ namespace PptSelectionExport
                 Abandon();
             }
             if (_state == State.Off && !Begin(at, target)) return false;
-            _replay = false;                                // a click before this wheel is not passed on any more
             _hold.Stop();                                   // settling, or holding the last frame: scrolling goes on from here
             _tick.Stop();
             _dir = delta < 0 ? 1 : -1;
@@ -276,7 +289,7 @@ namespace PptSelectionExport
                 // the notch moves the goal; the point the spring pulls to eases after it (60 ms), so the push of a notch
                 // comes on gradually instead of all at once: notch after notch runs into one even movement
                 if (_state != State.Scrolling) _goal = _target;
-                else if ((_goal - _pos) * delta > 0)
+                if ((_goal - _pos) * delta > 0)
                 {
                     // turned the other way: what was still to come the old way is dropped, and the notch counts from
                     // where the strip is (else it went on the old way until it had caught up with that: 170 ms);
@@ -309,7 +322,7 @@ namespace PptSelectionExport
             if (target != client && !IsChild(client, target)) return false;
             var clientRect = Rectangle.FromLTRB(cr.L, cr.T, cr.R, cr.B);
             if (!clientRect.Contains(at)) return false;
-            PowerPoint.DocumentWindow win = WindowIn(frame, clientRect);
+            PowerPoint.DocumentWindow win = WindowIn(frame);
             if (win == null) return false;
             int view = (int)win.ViewType;
             if (view != ViewNormal && view != ViewSlide) return false;
@@ -342,11 +355,11 @@ namespace PptSelectionExport
                 pane = _measured;
                 // the grey again all the same: PowerPoint draws it lighter in a window that is not the active one
                 int gx = slide.Left - 14, gy = slide.Top + slide.Height / 3;
-                if (gx > pane.Left + 2 && gy > pane.Top && gy < pane.Bottom) _back = ScreenPixel(gx, gy);
+                if (gx > pane.Left + 2 && gy > pane.Top && gy < pane.Bottom) _back = PanePixel(frame, gx, gy);
             }
             else
             {
-                pane = Measure(clientRect, slide, Estimate(win, clientRect));
+                pane = Measure(frame, clientRect, slide, Estimate(win, clientRect));
                 _measured = pane;
                 _layout = layout;
                 measured = true;
@@ -398,18 +411,23 @@ namespace PptSelectionExport
                     if (shot != IntPtr.Zero) Keep(_ids[index - 1], new Picture { Bitmap = shot, W = w, H = h, ForW = w, ForH = h });
                 }
               }
-            if (!_tall && pane.Contains(slide) && Have(index) == null) Make(index, false);
+            if (!_tall && pane.Contains(slide) && Have(index) == null) { if (MayMake(index)) Make(index, false); }
             else if (_tall || !pane.Contains(slide))
             {
                 // part of it hidden (zoomed in): the part on the screen as it is there, sharp, over a quick draft of
                 // the whole slide; the sharp picture of it follows once the strip is still
                 Rectangle seen = Rectangle.Intersect(slide, pane);
                 IntPtr patch = seen.Width > 0 && seen.Height > 0 ? (Unobstructed(seen) ? CaptureBitmap(seen) : CaptureOwn(seen)) : IntPtr.Zero;
-                Picture draft = Make(index, true);
-                lock (_sync)
+                Picture draft = MayMake(index) ? Make(index, true) : null;
+                if (patch != IntPtr.Zero)
                 {
-                    if (draft != null && patch != IntPtr.Zero) { draft.Patch = patch; draft.PatchAt = new Rectangle(seen.X - slide.X, seen.Y - slide.Y, seen.Width, seen.Height); }
-                    else if (patch != IntPtr.Zero) DeleteObject(patch);
+                    var patchAt = new Rectangle(seen.X - slide.X, seen.Y - slide.Y, seen.Width, seen.Height);
+                    lock (_sync)
+                    {
+                        if (draft != null) { draft.Patch = patch; draft.PatchAt = patchAt; }
+                        // no draft (its export failed): the part from the screen alone, white around it until one is made
+                        else Keep(_ids[index - 1], new Picture { ForW = w, ForH = h, Draft = true, Patch = patch, PatchAt = patchAt });
+                    }
                 }
             }
             tPicture = clock.ElapsedTicks;
@@ -421,7 +439,7 @@ namespace PptSelectionExport
             if (Logging > 0)
             {
                 double f = System.Diagnostics.Stopwatch.Frequency / 1000.0;
-                Log("begin: slide " + index + " of " + count + ", pane " + pane + ", slide " + slide + ", " + clock.ElapsedMilliseconds + " ms (find "
+                Log("begin: slide " + index + " of " + count + ", pane " + pane + ", slide " + slide + ", grey " + _back.R + "," + _back.G + "," + _back.B + ", " + clock.ElapsedMilliseconds + " ms (find "
                     + (tFind / f).ToString("0") + ", pane " + ((tPane - tFind) / f).ToString("0") + (measured ? " measured" : " kept") + ", ids " + ((tIds - tPane) / f).ToString("0")
                     + ", picture " + ((tPicture - tIds) / f).ToString("0") + ", show " + ((clock.ElapsedTicks - tPicture) / f).ToString("0") + ")");
             }
@@ -429,28 +447,23 @@ namespace PptSelectionExport
         }
 
         /// <summary>The document window shown in a PowerPoint frame: the active one, or the one whose slide is drawn there.</summary>
-        private PowerPoint.DocumentWindow WindowIn(IntPtr frame, Rectangle client)
+        private PowerPoint.DocumentWindow WindowIn(IntPtr frame)
         {
             try { if (new IntPtr(_app.HWND) == frame) return _app.ActiveWindow; } catch { }
-            PowerPoint.DocumentWindow loose = null;
+            // by its window: the one whose slide is where the pointer is could be another window's, with two windows
+            // over each other; none: the wheel stays PowerPoint's
             PowerPoint.DocumentWindows all = _app.Windows;
             for (int i = 1; i <= all.Count; i++)
             {
                 try
                 {
                     PowerPoint.DocumentWindow w = all[i];
-                    int v = (int)w.ViewType;
-                    if (v != ViewNormal && v != ViewSlide) continue;
-                    PowerPoint.PageSetup page = w.Presentation.PageSetup;
-                    var c = new Point((w.PointsToScreenPixelsX(0) + w.PointsToScreenPixelsX(page.SlideWidth)) / 2,
-                                      (w.PointsToScreenPixelsY(0) + w.PointsToScreenPixelsY(page.SlideHeight)) / 2);
-                    if (!client.Contains(c)) continue;
-                    if (GetAncestor(WindowFromPoint(new POINT { X = c.X, Y = c.Y }), 2) == frame) return w;
-                    if (loose == null) loose = w;       // covered there by something else; the best guess left
+                    IntPtr h = new IntPtr(w.HWND);
+                    if (h == frame || GetAncestor(h, 2 /* GA_ROOT */) == frame) return w;
                 }
                 catch { }
             }
-            return loose;
+            return null;
         }
 
         private static void ActivateSlidePane(PowerPoint.DocumentWindow win)
@@ -507,19 +520,24 @@ namespace PptSelectionExport
                 int frames = 0;
                 _whiteFrames = 0;
                 long firstQpc = System.Diagnostics.Stopwatch.GetTimestamp();
-                long drawn = 0, drawnMax = 0;
+                long drawn = 0, drawnMax = 0, flushed = 0, locked = 0, lockedMax = 0;
                 long first = Clock.ElapsedTicks, last = first, worst = 0;
                 var trace = Logging > 1 ? new System.Text.StringBuilder() : null;   // ScrollLog = 2: every frame's time and place
                 while (!_quit)
                 {
+                    long f0 = Clock.ElapsedTicks;
                     if (DwmFlush() != 0) System.Threading.Thread.Sleep(7);
                     long now = Clock.ElapsedTicks;
+                    flushed += now - f0;
                     if (frames > 0) worst = Math.Max(worst, now - last);
                     last = now;
                     frames++;
                     bool done = false;
                     lock (_sync)
                     {
+                        long w0 = Clock.ElapsedTicks - now;
+                        locked += w0;
+                        lockedMax = Math.Max(lockedMax, w0);
                         if (!_animating) break;
                         Advance();
                         if (trace != null) trace.Append(((now - first) * 1000 / System.Diagnostics.Stopwatch.Frequency) + ":" + _pos.ToString("0") + " ");
@@ -533,7 +551,7 @@ namespace PptSelectionExport
                     if (done)
                     {
                         double f = System.Diagnostics.Stopwatch.Frequency / 1000.0;
-                        Log("moved: " + frames + " frames in " + ((last - first) / f).ToString("0") + " ms, " + (frames > 1 ? ((last - first) / f / (frames - 1)).ToString("0.0") : "-") + " ms apart, at most " + (worst / f).ToString("0.0") + " ms; drawing " + (drawn / f / frames).ToString("0.0") + " ms a frame, at most " + (drawnMax / f).ToString("0.0") + (_whiteFrames > 0 ? ", " + _whiteFrames + " with a white page" : ""));
+                        Log("moved: " + frames + " frames in " + ((last - first) / f).ToString("0") + " ms, " + (frames > 1 ? ((last - first) / f / (frames - 1)).ToString("0.0") : "-") + " ms apart, at most " + (worst / f).ToString("0.0") + " ms; drawing " + (drawn / f / frames).ToString("0.0") + " ms a frame, at most " + (drawnMax / f).ToString("0.0") + "; waiting for the compositor " + (flushed / f / frames).ToString("0.0") + " ms a frame, for the lock " + (locked / f / frames).ToString("0.00") + " (at most " + (lockedMax / f).ToString("0.0") + ")" + (_whiteFrames > 0 ? ", " + _whiteFrames + " with a white page" : ""));
                         if (trace != null) Log("trace from qpc " + firstQpc + ": " + trace);
                         try { _strip.BeginInvoke((MethodInvoker)MotionDone); } catch { }
                         break;
@@ -648,81 +666,123 @@ namespace PptSelectionExport
             _hold.Start();
         }
 
-        /// <summary>A click on the strip: the slide under the pointer glides into place and comes back.</summary>
-        internal void Clicked(Point screen, bool left)
+        /// <summary>
+        /// A click on the strip. The slide under the pointer glides into PowerPoint's place for it, and the click goes
+        /// to PowerPoint at once, at the same spot of that slide, posted to PowerPoint's window under the strip (which
+        /// glides on over it): what was clicked is selected straight away, so keys typed while the strip still glides
+        /// come after the click, in order (passed on only at the end, 470 ms later, the first letter was lost).
+        /// Another click while it glides goes where it falls then; the second click of a double click goes to the
+        /// first one's spot, as a double click.
+        /// </summary>
+        internal void Clicked(Point screen, bool left, int clicks)
         {
-            Log("click at " + screen + " while " + _state);
-            if (_state == State.Off || _state == State.Settling) return;
+            Log("click at " + screen + " while " + _state + (clicks > 1 ? ", the second of a double click" : ""));
+            if (_state == State.Off) return;
             try
             {
-                double pitch = _h + _gap;
-                double s = _pos + (screen.Y - _pane.Top);
-                int k = (int)Math.Floor(s / pitch) + 1;
-                if (s - (k - 1) * pitch > _h + _gap / 2.0) k++;
-                k = Math.Max(1, Math.Min(_ids.Count, k));
-                // where on the slide, so that once PowerPoint shows it the click can land on the same spot
-                double fx = (screen.X - _slideX) / (double)_w, fy = (s - (k - 1) * pitch) / _h;
-                _replay = left && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1;
-                _replaySlide = k; _replayX = fx; _replayY = fy;
-                _replayId = _ids[k - 1];
-                _replayForeground = GetForegroundWindow();
-                _replayTime = Environment.TickCount;
-                Settle(k, 30);
+                int k;
+                double fx, fy;
+                Spot(screen, out k, out fx, out fy);
+                bool twice = clicks > 1 && _state == State.Settling && k == _settleSlide && _clickId == _ids[k - 1];
+                if (twice) { fx = _clickX; fy = _clickY; }
+                if (_state != State.Settling || k != _settleSlide) Settle(k, 30);
+                _clickId = _ids[k - 1];
+                _clickX = fx;
+                _clickY = fy;
+                if (left && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) PassClick(k, fx, fy, twice);
             }
-            catch { Abandon(); }
+            catch (Exception e) { Log("click failed: " + e.Message); Abandon(); }
         }
 
-        private bool _replay;
-        private int _replaySlide, _replayId, _replayTime;
-        private IntPtr _replayForeground;
-        private double _replayX, _replayY;
+        private int _clickId;
+        private double _clickX, _clickY;
+        // the window our own click was posted to, and until when: the hook does not take it for a click elsewhere
+        private IntPtr _ownClickWindow;
+        private int _ownClickUntil;
+
+        /// <summary>The slide under a point of the screen as the strip shows it now, and where on it (0 to 1 across and down).</summary>
+        private void Spot(Point screen, out int k, out double fx, out double fy)
+        {
+            double pos;
+            Rectangle moving;
+            lock (_sync) { pos = _pos; moving = SettlingRect(); }
+            var local = new Point(screen.X - _pane.Left, screen.Y - _pane.Top);
+            if (!moving.IsEmpty && moving.Contains(local))
+            {
+                // the slide settling is drawn over the others, at its place on the way
+                k = _settleSlide;
+                fx = (local.X - moving.X) / (double)moving.Width;
+                fy = (local.Y - moving.Y) / (double)moving.Height;
+                return;
+            }
+            double pitch = _h + _gap;
+            double s = pos + local.Y;
+            k = (int)Math.Floor(s / pitch) + 1;
+            if (s - (k - 1) * pitch > _h + _gap / 2.0) k++;
+            k = Math.Max(1, Math.Min(_ids.Count, k));
+            fx = (screen.X - _slideX) / (double)_w;
+            fy = (s - (k - 1) * pitch) / _h;
+        }
 
         /// <summary>
-        /// The click that brought a slide back, now on PowerPoint's own slide at the same spot of it, posted to
-        /// the window there with that place in it: the pointer stays where the hand left it (moved there for a real
-        /// click and back, it was seen to jump).
+        /// Where the settling slide is drawn now in the strip, when PowerPoint shows it at another place or size than
+        /// the strip's own for it (it moves between the two); else empty. Call with _sync held.
         /// </summary>
-        private void Replay()
+        private Rectangle SettlingRect()
         {
-            _replay = false;
-            if (_current != _replaySlide) return;
-            // not when it is old, when PowerPoint shows another slide, or when the user went to another window meanwhile
-            if (Environment.TickCount - _replayTime > 2000) { Log("click not passed on: too old"); return; }
-            if (_win.View.Slide.SlideID != _replayId) { Log("click not passed on: another slide"); return; }
-            IntPtr foreground = GetForegroundWindow();
-            if (foreground != _replayForeground && foreground != _frame) { Log("click not passed on: another window is in front"); return; }
+            if (_state != State.Settling || _settleFrom == _settleTo) return Rectangle.Empty;
+            double span = _target - _settleStart, t = Math.Abs(span) < 0.5 ? 1 : 1 - (_target - _pos) / span;
+            t = Math.Max(0, Math.Min(1, t));
+            return new Rectangle((int)Math.Round(_settleFrom.X + (_settleTo.X - _settleFrom.X) * t), (int)Math.Round(_settleFrom.Y + (_settleTo.Y - _settleFrom.Y) * t),
+                                 (int)Math.Round(_settleFrom.Width + (_settleTo.Width - _settleFrom.Width) * t), (int)Math.Round(_settleFrom.Height + (_settleTo.Height - _settleFrom.Height) * t));
+        }
+
+        /// <summary>
+        /// A click on PowerPoint's own slide k at (fx, fy) of it, posted to PowerPoint's window there with that place
+        /// in it: PowerPoint takes it as a real click (the object is selected, text gets the cursor there), and the
+        /// pointer stays where the hand left it (moved there for a real click and back, it was seen to jump).
+        /// </summary>
+        private void PassClick(int k, double fx, double fy, bool twice)
+        {
+            if (_win.View.Slide.SlideID != _ids[k - 1]) { Log("click not passed on: PowerPoint shows another slide"); return; }
             PowerPoint.PageSetup page = _pres.PageSetup;
             int x0 = _win.PointsToScreenPixelsX(0), y0 = _win.PointsToScreenPixelsY(0);
-            var at = new Point(x0 + (int)Math.Round((_win.PointsToScreenPixelsX(page.SlideWidth) - x0) * _replayX),
-                               y0 + (int)Math.Round((_win.PointsToScreenPixelsY(page.SlideHeight) - y0) * _replayY));
-            if (!_pane.Contains(at)) return;
-            // and only onto this PowerPoint window: nothing else may have come over that spot
-            if (GetAncestor(WindowFromPoint(new POINT { X = at.X, Y = at.Y }), 2 /* GA_ROOT */) != _frame) { Log("click not passed on: covered"); return; }
+            var at = new Point(x0 + (int)Math.Round((_win.PointsToScreenPixelsX(page.SlideWidth) - x0) * fx),
+                               y0 + (int)Math.Round((_win.PointsToScreenPixelsY(page.SlideHeight) - y0) * fy));
+            if (!_pane.Contains(at)) { Log("click not passed on: that spot is outside the pane"); return; }
             // a window that is not the active one would take a click as only bringing it forward
             if (new IntPtr(_app.HWND) != _frame) { _win.Activate(); SetForegroundWindow(_frame); }
+            // PowerPoint's own window at that point, under the strip (the strip is not one of its child windows)
+            IntPtr target = _frame;
+            for (int i = 0; i < 8; i++)
+            {
+                var cp = new POINT { X = at.X, Y = at.Y };
+                ScreenToClient(target, ref cp);
+                IntPtr child = ChildWindowFromPointEx(target, cp, 0x0001 /* CWP_SKIPINVISIBLE */);
+                if (child == IntPtr.Zero || child == target) break;
+                target = child;
+            }
             var pt = new POINT { X = at.X, Y = at.Y };
-            IntPtr target = WindowFromPoint(pt);
             ScreenToClient(target, ref pt);
             var place = new IntPtr((pt.Y << 16) | (pt.X & 0xFFFF));
-            PostMessage(target, 0x0201 /* WM_LBUTTONDOWN */, new IntPtr(1 /* MK_LBUTTON */), place);
+            _ownClickWindow = target;
+            _ownClickUntil = Environment.TickCount + 1000;
+            PostMessage(target, twice ? 0x0203 /* WM_LBUTTONDBLCLK */ : 0x0201 /* WM_LBUTTONDOWN */, new IntPtr(1 /* MK_LBUTTON */), place);
             PostMessage(target, 0x0202 /* WM_LBUTTONUP */, IntPtr.Zero, place);
-            Log("click passed on at " + at);
+            Log((twice ? "double click" : "click") + " passed on at " + at);
         }
 
         /// <summary>The pane is PowerPoint's again, as the strip showed it.</summary>
         private void Finish()
         {
             Log("finish on slide " + _current + "; " + _paints + " frames, " + (_paints > 0 ? (_paintMs / _paints).ToString("0.0") : "-") + " ms each, at most " + _paintMax.ToString("0.0") + " ms");
-            bool replay = _replay;
             Abandon();
-            if (replay) { try { Replay(); } catch { } }
         }
 
         /// <summary>The strip goes, whatever PowerPoint shows underneath.</summary>
         private void Abandon()
         {
             if (Logging > 0 && _state != State.Off) Log("abandon while " + _state);
-            _replay = false;
             _state = State.Off;
             lock (_sync) { _animating = false; }          // the drawing thread stops before its next frame
             _tick.Stop();
@@ -912,6 +972,9 @@ namespace PptSelectionExport
                 return _pictures.TryGetValue(Key(_ids[index - 1]), out p) ? p : null;
             }
         }
+
+        /// <summary>No picture, or only the part of it that was on the screen.</summary>
+        private static bool Missing(Picture p) { return p == null || p.Bitmap == IntPtr.Zero; }
 
         /// <summary>Made for the size the slide is shown at now (a draft or not).</summary>
         private bool Fits(Picture p) { return p != null && p.ForW == _w && p.ForH == _h; }
@@ -1170,13 +1233,17 @@ namespace PptSelectionExport
         /// Sides the slide covers keep the estimate. Also takes the grey itself. Only those lines are read
         /// from the screen (a picture of the whole window took a tenth of a second on a 5K screen).
         /// </summary>
-        private Rectangle Measure(Rectangle client, Rectangle slide, Rectangle guess)
+        private Rectangle Measure(IntPtr frame, Rectangle client, Rectangle slide, Rectangle guess)
         {
             var rows = new Dictionary<int, int[]>();
             var columns = new Dictionary<int, int[]>();
+            // with another window over the pane's edges the screen would show its edges instead: then the window's own picture
+            int[] own = null;
+            if (!Unobstructed(Rectangle.Intersect(Rectangle.Inflate(guess, 48, 48), client), frame)) own = OwnPixels(frame, client);
             Func<int, int, bool, Color> at = (x, y, alongRow) =>
             {
                 if (!client.Contains(x, y)) return Color.Empty;
+                if (own != null) return Color.FromArgb(own[(y - client.Top) * client.Width + (x - client.Left)]);
                 int[] line;
                 if (alongRow)
                 {
@@ -1216,6 +1283,33 @@ namespace PptSelectionExport
             return found[found.Count / 2];
         }
 
+        /// <summary>A rectangle of PowerPoint's window as it has it itself (whatever is over it), as pixels.</summary>
+        private int[] OwnPixels(IntPtr frame, Rectangle r)
+        {
+            IntPtr bitmap = CaptureOwn(r, frame);
+            if (bitmap == IntPtr.Zero) return null;
+            try
+            {
+                using (Bitmap b = Image.FromHbitmap(bitmap))
+                {
+                    var data = b.LockBits(new Rectangle(0, 0, r.Width, r.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    var px = new int[r.Width * r.Height];
+                    Marshal.Copy(data.Scan0, px, 0, px.Length);
+                    b.UnlockBits(data);
+                    return px;
+                }
+            }
+            finally { DeleteObject(bitmap); }
+        }
+
+        /// <summary>A pixel of PowerPoint's window: from the screen, or from the window's own picture where another window is over it.</summary>
+        private Color PanePixel(IntPtr frame, int x, int y)
+        {
+            if (Unobstructed(new Rectangle(x, y, 1, 1), frame)) return ScreenPixel(x, y);
+            int[] px = OwnPixels(frame, new Rectangle(x, y, 1, 1));
+            return px == null ? _back : Color.FromArgb(px[0]);
+        }
+
         /// <summary>One row or one column of the screen.</summary>
         private static int[] ScreenLine(Rectangle r)
         {
@@ -1241,13 +1335,15 @@ namespace PptSelectionExport
         /// Whether what the screen shows in r is this PowerPoint window's own: all of it on a screen, and no other
         /// window over any of it (a dialog, a tool window, a notification, another program's window on top).
         /// </summary>
-        private bool Unobstructed(Rectangle r)
+        private bool Unobstructed(Rectangle r) { return Unobstructed(r, _frame); }
+
+        private bool Unobstructed(Rectangle r, IntPtr frame)
         {
             foreach (var p in new[] { new POINT { X = r.Left, Y = r.Top }, new POINT { X = r.Right - 1, Y = r.Top }, new POINT { X = r.Left, Y = r.Bottom - 1 },
                                       new POINT { X = r.Right - 1, Y = r.Bottom - 1 }, new POINT { X = r.Left + r.Width / 2, Y = r.Top + r.Height / 2 } })
                 if (MonitorFromPoint(p, 0 /* MONITOR_DEFAULTTONULL */) == IntPtr.Zero) { Log("part of the slide is off the screens"); return false; }
             // the windows above PowerPoint's, nearest first
-            for (IntPtr h = GetWindow(_frame, 3 /* GW_HWNDPREV */); h != IntPtr.Zero; h = GetWindow(h, 3))
+            for (IntPtr h = GetWindow(frame, 3 /* GW_HWNDPREV */); h != IntPtr.Zero; h = GetWindow(h, 3))
             {
                 if (!IsWindowVisible(h) || IsIconic(h)) continue;
                 // overlays the pointer goes through (a graphics driver's, a recorder's frame): there to be not there
@@ -1263,7 +1359,7 @@ namespace PptSelectionExport
                     {
                         var c = new System.Text.StringBuilder(128);
                         GetClassName(h, c, 128);
-                        Log("the slide is partly covered by " + c + " " + Rectangle.FromLTRB(wr.L, wr.T, wr.R, wr.B) + ": taken from the window itself");
+                        Log(r + " is partly covered by " + c + " " + Rectangle.FromLTRB(wr.L, wr.T, wr.R, wr.B) + ": taken from the window itself");
                     }
                     return false;
                 }
@@ -1276,16 +1372,18 @@ namespace PptSelectionExport
         /// window's own picture from DWM (PrintWindow, PW_RENDERFULLCONTENT; 50 ms for a 5K window, against
         /// 30 ms to copy the screen and 60 to 120 ms to export a slide with a photo), the rectangle cut from it.
         /// </summary>
-        private IntPtr CaptureOwn(Rectangle r)
+        private IntPtr CaptureOwn(Rectangle r) { return CaptureOwn(r, _frame); }
+
+        private IntPtr CaptureOwn(Rectangle r, IntPtr frame)
         {
             RECT fr;
-            if (!GetWindowRect(_frame, out fr)) return IntPtr.Zero;
+            if (!GetWindowRect(frame, out fr)) return IntPtr.Zero;
             int fw = fr.R - fr.L, fh = fr.B - fr.T;
             IntPtr screen = GetDC(IntPtr.Zero);
             IntPtr whole = CreateCompatibleDC(screen), part = CreateCompatibleDC(screen);
             IntPtr wholeBitmap = CreateCompatibleBitmap(screen, fw, fh), partBitmap = CreateCompatibleBitmap(screen, r.Width, r.Height);
             IntPtr a = SelectObject(whole, wholeBitmap), b = SelectObject(part, partBitmap);
-            bool ok = PrintWindow(_frame, whole, 2 /* PW_RENDERFULLCONTENT */);
+            bool ok = PrintWindow(frame, whole, 2 /* PW_RENDERFULLCONTENT */);
             if (ok) BitBlt(part, 0, 0, r.Width, r.Height, whole, r.Left - fr.L, r.Top - fr.T, 0x00CC0020 /* SRCCOPY */);
             SelectObject(whole, a);
             SelectObject(part, b);
@@ -1358,10 +1456,7 @@ namespace PptSelectionExport
                     if (_state == State.Settling && k == _settleSlide && _settleFrom != _settleTo)
                     {
                         // drawn last, over its neighbours, on its way to PowerPoint's place and size for it
-                        double span = _target - _settleStart, t = Math.Abs(span) < 0.5 ? 1 : 1 - (_target - _pos) / span;
-                        t = Math.Max(0, Math.Min(1, t));
-                        moving = new Rectangle((int)Math.Round(_settleFrom.X + (_settleTo.X - _settleFrom.X) * t), (int)Math.Round(_settleFrom.Y + (_settleTo.Y - _settleFrom.Y) * t),
-                                               (int)Math.Round(_settleFrom.Width + (_settleTo.Width - _settleFrom.Width) * t), (int)Math.Round(_settleFrom.Height + (_settleTo.Height - _settleFrom.Height) * t));
+                        moving = SettlingRect();
                         Fill(hdc, grey, r.Left - 1, r.Top - 1, r.Right + 1, r.Bottom + 1);
                         continue;
                     }
@@ -1389,8 +1484,20 @@ namespace PptSelectionExport
             Fill(hdc, edge, r.Right, r.Top, r.Right + 1, r.Bottom);
             Picture p = Have(k);
             if (p == null) { Fill(hdc, white, r.Left, r.Top, r.Right, r.Bottom); return false; }
-            IntPtr old = SelectObject(mem, p.Bitmap);
             bool patched = p.Patch != IntPtr.Zero && p.ForW == r.Width && p.ForH == r.Height;
+            if (p.Bitmap == IntPtr.Zero)
+            {
+                // only the part taken from the screen: white around it
+                Fill(hdc, white, r.Left, r.Top, r.Right, r.Bottom);
+                if (patched)
+                {
+                    IntPtr was = SelectObject(mem, p.Patch);
+                    BitBlt(hdc, r.Left + p.PatchAt.X, r.Top + p.PatchAt.Y, p.PatchAt.Width, p.PatchAt.Height, mem, 0, 0, 0x00CC0020);
+                    SelectObject(mem, was);
+                }
+                return false;
+            }
+            IntPtr old = SelectObject(mem, p.Bitmap);
             var seen = Rectangle.Intersect(r, new Rectangle(0, 0, width, height));
             if (p.W == r.Width && p.H == r.Height) BitBlt(hdc, r.Left, r.Top, r.Width, r.Height, mem, 0, 0, 0x00CC0020 /* SRCCOPY */);
             else if (seen.Width > 0 && seen.Height > 0 && !(patched && new Rectangle(r.Left + p.PatchAt.X, r.Top + p.PatchAt.Y, p.PatchAt.Width, p.PatchAt.Height).Contains(seen)))
@@ -1443,7 +1550,7 @@ namespace PptSelectionExport
                 int to = _dir > 0 ? last + 1 : first - 1;
                 for (int k = _dir > 0 ? first : last; ; k += _dir)
                 {
-                    if (k >= 1 && k <= _ids.Count && Have(k) == null && MayMake(k)) { Make(k, true); RedrawIfStill(); return; }
+                    if (k >= 1 && k <= _ids.Count && Missing(Have(k)) && MayMake(k)) { Make(k, true); RedrawIfStill(); return; }
                     if (k == to) break;
                 }
                 return;
@@ -1606,7 +1713,7 @@ namespace PptSelectionExport
             protected override void OnMouseDown(MouseEventArgs e)
             {
                 base.OnMouseDown(e);
-                _owner.Clicked(PointToScreen(e.Location), e.Button == MouseButtons.Left);
+                _owner.Clicked(PointToScreen(e.Location), e.Button == MouseButtons.Left, e.Clicks);
             }
 
             protected override void WndProc(ref Message m)
@@ -1680,6 +1787,7 @@ namespace PptSelectionExport
         [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr h, uint cmd);
         [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr h, ref POINT p);
+        [DllImport("user32.dll")] private static extern IntPtr ChildWindowFromPointEx(IntPtr parent, POINT p, uint flags);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT p, uint flags);
@@ -1690,6 +1798,8 @@ namespace PptSelectionExport
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] private static extern short GetKeyState(int key);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processId);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr h);
         [DllImport("dwmapi.dll")] private static extern int DwmFlush();

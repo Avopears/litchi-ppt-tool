@@ -165,9 +165,11 @@ namespace PptSelectionExport
 
         private readonly List<Item> _items = new List<Item>();
         private bool _changed, _reordered;
+        private readonly PowerPoint.ShapeRange _range;          // as selected: groups as groups (for turning)
 
         public ThreeDSelection(PowerPoint.ShapeRange range)
         {
+            _range = range;
             int index = 0;
             foreach (PowerPoint.Shape s in StyleTools.Leaves(range))
             {
@@ -204,6 +206,20 @@ namespace PptSelectionExport
         /// <summary>Height and depth of the first object selected, as they were, in points.</summary>
         public double FirstHeight { get { return _items.Count == 0 ? 0 : _items[0].Height; } }
         public double FirstDepth { get { return _items.Count == 0 ? 0 : _items[0].Depth; } }
+
+        /// <summary>
+        /// Where the first object's top and bottom would be, in points from the ground, with a height and a
+        /// depth as typed (not given: as they are), the depth kept or the bottom kept as SetDepth does:
+        /// {top, bottom}. The top is the height; the depth and the bevels are below it.
+        /// </summary>
+        public double[] FirstFaces(SizeEntry height, SizeEntry depth, bool keepBottom)
+        {
+            if (_items.Count == 0) return new double[] { 0, 0 };
+            Item i = _items[0];
+            double d = depth.Given ? Math.Max(0, Math.Min(MaxDepth, depth.Percent ? i.Depth * depth.Value : depth.Value)) : i.Depth;
+            double top = height.Given ? ClampHeight(height.Value) : keepBottom ? ClampHeight(i.Height + d - i.Depth) : i.Height;
+            return new[] { top, top - d - i.Bevel };
+        }
 
         /// <summary>The smallest and largest height (or depth) among the objects, as they were.</summary>
         public double[] HeightRange() { return Range(i => i.Height); }
@@ -251,28 +267,100 @@ namespace PptSelectionExport
 
         /// <summary>
         /// Turns every object by <paramref name="degrees"/> about its own <paramref name="axis"/>.
+        /// A group turns as one piece, about its own axes: PowerPoint gives a group its own 3-D scene, in which
+        /// the shapes keep their thickness and heights, so a stack turns as a whole (measured: turned shape by shape,
+        /// two halves of a plane came apart). Not when the shapes in it are turned each their own way, as the faces
+        /// of a box: the group's turn would put every one of them at its angles; then each turns about its own axes.
         /// Returns how many objects could not be turned (PowerPoint gives tables no 3-D rotation).
         /// </summary>
         public int Spin(SpinAxis axis, double degrees, Action startUndo)
         {
             int skipped = 0;
-            foreach (Item i in _items)
+            foreach (KeyValuePair<PowerPoint.Shape, double[]> unit in TurnUnits())
             {
-                double[] a = ThreeDMath.Spin(new[] { i.X, i.Y, i.Z }, axis, degrees);
+                double[] a = ThreeDMath.Spin(unit.Value, axis, degrees);
                 try
                 {
                     Begin(startUndo);
-                    PowerPoint.ThreeDFormat t = i.Shape.ThreeD;
+                    PowerPoint.ThreeDFormat t = unit.Key.ThreeD;
                     t.RotationX = (float)a[0];
                     t.RotationY = (float)a[1];
                     t.RotationZ = (float)a[2];
                     if (Math.Abs(ThreeDMath.Wrap(t.RotationX - a[0])) > 0.01 || Math.Abs(ThreeDMath.Wrap(t.RotationY - a[1])) > 0.01
                         || Math.Abs(ThreeDMath.Wrap(t.RotationZ - a[2])) > 0.01) skipped++;
-                    else { i.X = a[0]; i.Y = a[1]; i.Z = a[2]; }
                 }
                 catch { skipped++; }
             }
+            // the shapes' own angles now (a group's are the group's)
+            foreach (Item i in _items)
+            {
+                try
+                {
+                    PowerPoint.ThreeDFormat t = i.Shape.ThreeD;
+                    if (t.Visible == Office.MsoTriState.msoTrue) { i.X = t.RotationX; i.Y = t.RotationY; i.Z = t.RotationZ; }
+                }
+                catch { }
+            }
             return skipped;
+        }
+
+        /// <summary>What a turn turns, with the angles it starts from: each shape selected, and each group as one piece unless its shapes are turned each their own way.</summary>
+        private List<KeyValuePair<PowerPoint.Shape, double[]>> TurnUnits()
+        {
+            var units = new List<KeyValuePair<PowerPoint.Shape, double[]>>();
+            int n = _range.Count;
+            for (int k = 1; k <= n; k++)
+            {
+                PowerPoint.Shape s = _range[k];
+                bool group = false;
+                try { group = s.Type == Office.MsoShapeType.msoGroup; } catch { }
+                if (!group) { units.Add(new KeyValuePair<PowerPoint.Shape, double[]>(s, Pose(s))); continue; }
+                double[] whole = GroupPose(s);
+                if (whole != null) { units.Add(new KeyValuePair<PowerPoint.Shape, double[]>(s, whole)); continue; }
+                PowerPoint.GroupShapes items = s.GroupItems;
+                for (int j = 1; j <= items.Count; j++) units.Add(new KeyValuePair<PowerPoint.Shape, double[]>(items[j], Pose(items[j])));
+            }
+            return units;
+        }
+
+        /// <summary>A shape's angles {X, Y, Z}; {0, 0, 0} when it has no 3-D rotation.</summary>
+        private static double[] Pose(PowerPoint.Shape s)
+        {
+            try
+            {
+                PowerPoint.ThreeDFormat t = s.ThreeD;
+                if (t.Visible == Office.MsoTriState.msoTrue) return new double[] { t.RotationX, t.RotationY, t.RotationZ };
+            }
+            catch { }
+            return new double[3];
+        }
+
+        /// <summary>
+        /// The angles a group turns from as one piece: its own, when it has a 3-D scene of its own; else those all of its
+        /// shapes share (none, or turned alike shape by shape, as this add-in did before). Null when its shapes are turned
+        /// each their own way.
+        /// </summary>
+        private static double[] GroupPose(PowerPoint.Shape g)
+        {
+            try
+            {
+                PowerPoint.ThreeDFormat t = g.ThreeD;
+                if (t.Visible == Office.MsoTriState.msoTrue) return new double[] { t.RotationX, t.RotationY, t.RotationZ };
+            }
+            catch { }
+            double[] first = null;
+            double[,] firstM = null;
+            PowerPoint.GroupShapes items = g.GroupItems;
+            for (int j = 1; j <= items.Count; j++)
+            {
+                double[] p = Pose(items[j]);
+                double[,] m = ThreeDMath.Matrix(p[0], p[1], p[2]);
+                if (first == null) { first = p; firstM = m; continue; }
+                for (int r = 0; r < 3; r++)
+                    for (int c = 0; c < 3; c++)
+                        if (Math.Abs(m[r, c] - firstM[r, c]) > 1e-4) return null;
+            }
+            return first ?? new double[3];
         }
 
         // ------------------------------------------------------------ heights

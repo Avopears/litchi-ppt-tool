@@ -29,6 +29,13 @@ namespace PptSelectionExport
             public bool Percent;
             /// <summary>Shown in orange under the note: the objects face the viewer, nothing can be seen yet.</summary>
             public string Warning;
+            /// <summary>
+            /// Where the top and the bottom of the (first) object would be with the value typed and the check box as it
+            /// is: {top, bottom} in points from the ground, shown beside the field; null for none.
+            /// </summary>
+            public Func<SizeEntry, bool, double[]> Faces;
+            /// <summary>Above those two, for several objects: whose they are.</summary>
+            public string FacesOf;
         }
 
         private const int W = 420;
@@ -224,6 +231,15 @@ namespace PptSelectionExport
             Draw(g, valid ? _spec.Hint : _spec.Invalid, _labelFont, Pad, HintTop, hint);
             Draw(g, _spec.Note, _smallFont, Pad, HintTop + 26, Color.FromArgb(150, 150, 150));
             if (_spec.Warning != null) Draw(g, _spec.Warning, _smallFont, Pad, HintTop + 52, Color.FromArgb(196, 98, 16));
+            if (_spec.Faces != null && valid)
+            {
+                // the top and the bottom as they would be, beside the field, following the typing
+                double[] faces = _spec.Faces(v, Checked);
+                int x = Pad + Field + 18;
+                if (_spec.FacesOf != null) Draw(g, _spec.FacesOf, _smallFont, x, FieldTop - 22, Color.FromArgb(150, 150, 150));
+                Draw(g, Strings.T("faces.top", ThreeDSelection.Pt(faces[0])), _smallFont, x, FieldTop + 1, Look.TextSoft);
+                Draw(g, Strings.T("faces.bottom", ThreeDSelection.Pt(faces[1])), _smallFont, x, FieldTop + 18, Look.TextSoft);
+            }
         }
 
         protected override void Dispose(bool disposing)

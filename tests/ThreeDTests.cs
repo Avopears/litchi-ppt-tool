@@ -30,6 +30,10 @@ namespace PptSelectionExport
                 PowerPoint.Slide slide = pres.Slides.Add(1, PowerPoint.PpSlideLayout.ppLayoutBlank);
                 DrawnTurns(slide);
                 Clear(slide);
+                GroupTurns(slide);
+                Clear(slide);
+                MeasuredPoses(slide);
+                Clear(slide);
                 Heights(slide);
                 Clear(slide);
                 DrawnStacks(slide);
@@ -190,12 +194,314 @@ namespace PptSelectionExport
             int skip = new ThreeDSelection(slide.Shapes.Range(new object[] { a1.Name, grp.Name, tbl.Name })).Spin(SpinAxis.Y, 20, undo);
             double[] wa = ThreeDMath.Spin(new double[] { 50, 0, 0 }, SpinAxis.Y, 20), wb = ThreeDMath.Spin(new double[] { 0, 30, 0 }, SpinAxis.Y, 20);
             PowerPoint.Shape gb = grp.GroupItems[1], gc = grp.GroupItems[2];
-            Check("several objects and the shapes of a group each turn about their own axes; a table is counted, not turned",
+            Check("several objects, and the shapes of a group turned each their own way, turn about their own axes; a table is counted, not turned",
                 skip == 1 && entries == 1 && Near(a1.ThreeD.RotationX, wa[0]) && Near(a1.ThreeD.RotationY, wa[1]) && Near(a1.ThreeD.RotationZ, wa[2])
                 && Near(gb.ThreeD.RotationX, wb[0]) && Near(gb.ThreeD.RotationY, wb[1]) && Near(gb.ThreeD.RotationZ, wb[2])
                 && Near(gc.ThreeD.RotationY, 20) && tbl.ThreeD.Visible == F,
                 string.Format("skipped {0}, entries {1}; a {2},{3},{4}; b {5},{6},{7}; c {8}", skip, entries, a1.ThreeD.RotationX, a1.ThreeD.RotationY, a1.ThreeD.RotationZ,
                     gb.ThreeD.RotationX, gb.ThreeD.RotationY, gb.ThreeD.RotationZ, gc.ThreeD.RotationY));
+        }
+
+        // ------------------------------------------------------------ flipped shapes and groups
+
+        /// <summary>
+        /// A flipped shape turns its frame the way an unflipped one does (the flip is inside the 3-D rotation: only the
+        /// picture is mirrored in its frame). A group turns as one piece, in a 3-D scene of its own in which its shapes keep
+        /// their thickness and heights; a group whose shapes are turned each their own way turns shape by shape.
+        /// </summary>
+        private static void GroupTurns(PowerPoint.Slide slide)
+        {
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            PowerPoint.Shape s = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 100, sh / 2 - 50, 200, 100);
+            s.Fill.UserPicture(Path.Combine(dir, "quad.png"));
+            s.Line.Visible = F;
+            s.ThreeD.RotationX = 40; s.ThreeD.RotationY = 20; s.ThreeD.RotationZ = 0;
+            s.Flip(Office.MsoFlipCmd.msoFlipHorizontal);
+            new ThreeDSelection(slide.Shapes.Range(new object[] { s.Name })).Spin(SpinAxis.X, 35, null);
+            double[,] m = ThreeDMath.Multiply(ThreeDMath.Matrix(40, 20, 0), ThreeDMath.Turn(SpinAxis.X, 35));
+            double[] got = Axes(slide);
+            // mirrored in its frame: the picture's left-to-right runs against the frame's x axis
+            double ef = Math.Max(Math.Max(Math.Abs(got[0] + m[0, 0]), Math.Abs(got[1] + m[1, 0])), Math.Max(Math.Abs(got[2] - m[0, 1]), Math.Abs(got[3] - m[1, 1])));
+            Check("a flipped shape turns its frame about its own axis, the same way as unflipped", ef < 0.03, ef.ToString("0.###"));
+            s.Delete();
+
+            PowerPoint.Shape l, r, grp;
+            // two halves of one plane, grouped: they turn as one and stay together
+            grp = Halves(slide, out l, out r);
+            int entries = 0;
+            new ThreeDSelection(slide.Shapes.Range(new object[] { grp.Name })).Spin(SpinAxis.X, 60, delegate { entries++; });
+            int[] span = Spans(slide);
+            Check("a group turns as one piece: the two halves of a plane stay together (shape by shape they came apart)",
+                grp.ThreeD.Visible == T && Near(grp.ThreeD.RotationX, 60) && Math.Abs(span[2] - span[1] - 1) <= 2 && span[1] - span[0] > 90 && entries == 1,
+                string.Format("group 3-D {0}, X {1}; left {2}..{3}, right {4}..{5}; undo steps {6}", grp.ThreeD.Visible, grp.ThreeD.RotationX, span[0], span[1], span[2], span[3], entries));
+            new ThreeDSelection(slide.Shapes.Range(new object[] { grp.Name })).Spin(SpinAxis.Y, 30, null);
+            double[] want = ThreeDMath.Spin(new double[] { 60, 0, 0 }, SpinAxis.Y, 30);
+            Check("turned again, it goes on from the group's own angles", Near(grp.ThreeD.RotationX, want[0]) && Near(grp.ThreeD.RotationY, want[1]) && Near(grp.ThreeD.RotationZ, want[2]),
+                grp.ThreeD.RotationX + "," + grp.ThreeD.RotationY + "," + grp.ThreeD.RotationZ);
+            grp.Delete();
+
+            // a stack (20 pt thick, the right half 30 pt higher), grouped and turned: thickness and heights kept, and drawn in 3-D
+            grp = Halves(slide, out l, out r);
+            l = grp.GroupItems[1]; r = grp.GroupItems[2];
+            l.ThreeD.Depth = 20; r.ThreeD.Depth = 20; l.ThreeD.Z = 0; r.ThreeD.Z = 30;
+            new ThreeDSelection(slide.Shapes.Range(new object[] { grp.Name })).Spin(SpinAxis.X, 60, null);
+            span = Spans(slide);
+            // 30 pt up along the normal, turned 60° about the vertical axis: 30 sin 60° = 26 pt across
+            Check("a stack turns as one: thickness and heights kept, the higher layer drawn 30 sin 60° = 26 pt across",
+                grp.ThreeD.Visible == T && Near(l.ThreeD.Depth, 20) && Near(r.ThreeD.Depth, 20) && Near(l.ThreeD.Z, 0) && Near(r.ThreeD.Z, 30) && Math.Abs(span[2] - span[1] - 1 - 26) <= 3,
+                string.Format("depths {0} {1}, heights {2} {3}; left {4}..{5}, right {6}..{7}", l.ThreeD.Depth, r.ThreeD.Depth, l.ThreeD.Z, r.ThreeD.Z, span[0], span[1], span[2], span[3]));
+            grp.Delete();
+
+            // a group whose shapes were turned alike one by one (as before): now it turns as one piece from that pose
+            grp = Halves(slide, out l, out r);
+            foreach (PowerPoint.Shape c in grp.GroupItems) c.ThreeD.RotationX = 60;
+            new ThreeDSelection(slide.Shapes.Range(new object[] { grp.Name })).Spin(SpinAxis.Y, 30, null);
+            span = Spans(slide);
+            Check("a group turned shape by shape alike: turned as one piece from that pose, together again",
+                grp.ThreeD.Visible == T && Near(grp.ThreeD.RotationX, want[0]) && Near(grp.ThreeD.RotationY, want[1]) && Near(grp.ThreeD.RotationZ, want[2]) && Math.Abs(span[2] - span[1] - 1) <= 2,
+                string.Format("group {0},{1},{2}; left {3}..{4}, right {5}..{6}", grp.ThreeD.RotationX, grp.ThreeD.RotationY, grp.ThreeD.RotationZ, span[0], span[1], span[2], span[3]));
+            grp.Delete();
+
+            // a group whose shapes are turned each their own way: each about its own axes, and no scene of the group's
+            grp = Halves(slide, out l, out r);
+            l = grp.GroupItems[1]; r = grp.GroupItems[2];
+            l.ThreeD.RotationX = 30; r.ThreeD.RotationY = 40;
+            new ThreeDSelection(slide.Shapes.Range(new object[] { grp.Name })).Spin(SpinAxis.X, 20, null);
+            double[] wl = ThreeDMath.Spin(new double[] { 30, 0, 0 }, SpinAxis.X, 20), wr = ThreeDMath.Spin(new double[] { 0, 40, 0 }, SpinAxis.X, 20);
+            Check("a group whose shapes are turned their own ways: each turns about its own axes, their poses kept",
+                grp.ThreeD.Visible != T && Near(l.ThreeD.RotationX, wl[0]) && Near(l.ThreeD.RotationY, wl[1]) && Near(r.ThreeD.RotationX, wr[0]) && Near(r.ThreeD.RotationY, wr[1]),
+                string.Format("group 3-D {0}; left {1},{2},{3}; right {4},{5},{6}", grp.ThreeD.Visible, l.ThreeD.RotationX, l.ThreeD.RotationY, l.ThreeD.RotationZ, r.ThreeD.RotationX, r.ThreeD.RotationY, r.ThreeD.RotationZ));
+            grp.Delete();
+        }
+
+        /// <summary>Two 200 x 100 halves of one plane side by side in the middle of the slide, red on the left and blue on the right, grouped.</summary>
+        private static PowerPoint.Shape Halves(PowerPoint.Slide slide, out PowerPoint.Shape l, out PowerPoint.Shape r)
+        {
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            l = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 200, sh / 2 - 50, 200, 100);
+            r = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2, sh / 2 - 50, 200, 100);
+            l.Fill.ForeColor.RGB = 0x0000FF; r.Fill.ForeColor.RGB = 0xFF0000;      // BGR: red, blue
+            l.Line.Visible = F; r.Line.Visible = F;
+            return slide.Shapes.Range(new object[] { l.Name, r.Name }).Group();
+        }
+
+        /// <summary>{first, last red pixel; first, last blue pixel} across the middle row of the slide exported at 1 px a point.</summary>
+        private static int[] Spans(PowerPoint.Slide slide)
+        {
+            string png = Path.Combine(dir, "halves.png");
+            slide.Export(png, "PNG", (int)slide.Parent.PageSetup.SlideWidth, (int)slide.Parent.PageSetup.SlideHeight);
+            using (var b = new Bitmap(png))
+            {
+                int y = b.Height / 2;
+                var span = new[] { -1, -1, -1, -1 };
+                for (int x = 0; x < b.Width; x++)
+                {
+                    Color c = b.GetPixel(x, y);
+                    if (c.R > 150 && c.G < 90 && c.B < 90) { if (span[0] < 0) span[0] = x; span[1] = x; }
+                    if (c.B > 150 && c.R < 90 && c.G < 90) { if (span[2] < 0) span[2] = x; span[3] = x; }
+                }
+                return span;
+            }
+        }
+
+        // ------------------------------------------------------------ the whole 3-D pose, measured
+
+        /// <summary>
+        /// What a flat picture cannot show: which way an object faces in depth. Turned 30° to the left or to the right, a
+        /// face looks the same in a parallel projection, so the coloured quarters alone would pass even if every X and Y
+        /// turn went the wrong way. A thickness with sides of their own colour settles it: the sides show on the side the
+        /// object's back points to. From the quarters (the object's own x and y axes as drawn) and where the sides show, the
+        /// whole orientation is rebuilt before and after each click, and the change must be a turn about the object's own
+        /// axis by the step, the way the button says. Nothing here rests on PowerPoint's angles or on the add-in's sums: the
+        /// turns expected are written out from what the buttons promise, and the poses are what PowerPoint draws.
+        /// </summary>
+        private static void MeasuredPoses(PowerPoint.Slide slide)
+        {
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            PowerPoint.Shape s = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 100, sh / 2 - 50, 200, 100);
+            s.Fill.UserPicture(Path.Combine(dir, "quad.png"));
+            s.Line.Visible = F;
+            s.ThreeD.Depth = 60;
+            s.ThreeD.ExtrusionColorType = Office.MsoExtrusionColorType.msoExtrusionColorCustom;
+            s.ThreeD.ExtrusionColor.RGB = 0xFF00FF;                                 // magenta sides
+            s.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat;       // even colours, no highlights
+            s.ThreeD.PresetMaterial = Office.MsoPresetMaterial.msoMaterialFlat;
+            PowerPoint.ShapeRange one = slide.Shapes.Range(new object[] { s.Name });
+
+            // the six buttons from straight on: the sides show opposite the way the face turns
+            string[] names = { "X right (+)", "X left (-)", "Y down (+)", "Y up (-)" };
+            SpinAxis[] axes = { SpinAxis.X, SpinAxis.X, SpinAxis.Y, SpinAxis.Y };
+            int[] signs = { 1, -1, 1, -1 };
+            // where the sides must show, from the face's centre: x, y on the slide (y down)
+            double[][] sideAt = { new double[] { -1, 0 }, new double[] { 1, 0 }, new double[] { 0, -1 }, new double[] { 0, 1 } };
+            var seen = new System.Text.StringBuilder();
+            bool sidesRight = true;
+            for (int k = 0; k < 4; k++)
+            {
+                s.ThreeD.RotationX = 0; s.ThreeD.RotationY = 0; s.ThreeD.RotationZ = 0;
+                new ThreeDSelection(one).Spin(axes[k], signs[k] * 30, null);
+                double[] m = Measure(slide);
+                double dot = m[6] * sideAt[k][0] + m[7] * sideAt[k][1];
+                double len = Math.Sqrt(m[6] * m[6] + m[7] * m[7]);
+                if (!(m[8] > 200 && dot > 0.9 * len)) sidesRight = false;
+                seen.AppendFormat("{0}: sides at {1:0},{2:0}; ", names[k], m[6], m[7]);
+            }
+            Check("from straight on: X+ turns the face right (its sides show on the left), X- left, Y+ down, Y- up", sidesRight, seen.ToString());
+
+            // turns from turned poses, each way, rebuilt in full from what is drawn
+            var starts = new[] { new double[] { 0, 0, 0 }, new double[] { 25, 15, 0 }, new double[] { -30, 20, 40 }, new double[] { 40, -25, -60 },
+                                 new double[] { -15, -35, 120 }, new double[] { 35, 30, -150 } };
+            double worst = 0, worstExcess = double.MinValue;
+            string where = "", whereExcess = "";
+            int clicks = 0, unmeasured = 0;
+            foreach (double[] start in starts)
+                foreach (SpinAxis axis in new[] { SpinAxis.X, SpinAxis.Y, SpinAxis.Z })
+                    foreach (int sign in new[] { 1, -1 })
+                    {
+                        s.ThreeD.RotationX = (float)start[0]; s.ThreeD.RotationY = (float)start[1]; s.ThreeD.RotationZ = (float)start[2];
+                        double[,] before = Rebuild(Measure(slide));
+                        new ThreeDSelection(one).Spin(axis, sign * 30, null);
+                        double[,] after = Rebuild(Measure(slide));
+                        if (before == null || after == null) { unmeasured++; continue; }
+                        double[,] want = ThreeDMath.Multiply(before, Promised(axis, sign * 30));
+                        double e = AngleBetween(want, after);
+                        clicks++;
+                        // how far the measuring itself is off, against the poses PowerPoint's angles give: a right turn adds nothing
+                        // to that (turning both by the same turn keeps their distance), so it is off by at most the two together
+                        double mb = AngleBetween(before, ThreeDMath.Matrix(start[0], start[1], start[2]));
+                        double ma = AngleBetween(after, ThreeDMath.Matrix(s.ThreeD.RotationX, s.ThreeD.RotationY, s.ThreeD.RotationZ));
+                        if (e - mb - ma > worstExcess)
+                        {
+                            worstExcess = e - mb - ma;
+                            whereExcess = string.Format("{0} {1}30° from {2}: {3:0.0}° off, measuring {4:0.0}° + {5:0.0}°", axis, sign > 0 ? "+" : "-", string.Join(",", start), e, mb, ma);
+                        }
+                        if (e > worst)
+                        {
+                            worst = e;
+                            where = string.Format("{0} {1}30° from {2}", axis, sign > 0 ? "+" : "-", string.Join(",", start));
+                        }
+                    }
+            // a turn the wrong way in depth would be 60° off (+30° drawn where -30° was promised), about the wrong axis tens of
+            // degrees; measuring is good to under a degree, up to about 6° for a face nearly square to the viewer (its depth
+            // parts come from 1 - (drawn length)², which magnifies the measuring error there)
+            Check("measured in 3-D: every click is a turn about the object's own axis, by the step, the way its button says",
+                worst < 8 && clicks >= 30, string.Format("worst {0:0.#}° off ({1}); {2} clicks measured, {3} too edge on", worst, where, clicks, unmeasured));
+            Check("  and no click is off by more than measuring the two poses is", worstExcess < 0.5, whereExcess);
+            s.Delete();
+        }
+
+        /// <summary>
+        /// The turn each button promises, in the object's own axes (x right, y down, z into the object, away from its face):
+        /// X turns about its own vertical axis, + turning the face to its right; Y about its own horizontal axis, + turning
+        /// the face down; Z round in its own plane, + clockwise as you look at the face.
+        /// </summary>
+        private static double[,] Promised(SpinAxis axis, double degrees)
+        {
+            double t = degrees * Math.PI / 180, c = Math.Cos(t), sn = Math.Sin(t);
+            switch (axis)
+            {
+                // the face's normal (0, 0, -1) to (sin t, 0, -cos t): towards +x, its right
+                case SpinAxis.X: return new[,] { { c, 0, -sn }, { 0, 1, 0 }, { sn, 0, c } };
+                // the face's normal to (0, sin t, -cos t): towards +y, down
+                case SpinAxis.Y: return new[,] { { 1, 0, 0 }, { 0, c, -sn }, { 0, sn, c } };
+                // the own x axis (1, 0, 0) to (cos t, sin t, 0): towards +y, clockwise on a slide whose y points down
+                default: return new[,] { { c, -sn, 0 }, { sn, c, 0 }, { 0, 0, 1 } };
+            }
+        }
+
+        /// <summary>
+        /// What the slide shows of the object: {own x axis as drawn (x, y), own y axis as drawn (x, y), pixels of the face,
+        /// 0, where its sides show from the face's centre (x, y, in slide points), pixels of the sides}.
+        /// </summary>
+        private static double[] Measure(PowerPoint.Slide slide)
+        {
+            const int scale = 2;
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            string png = Path.Combine(dir, "pose.png");
+            slide.Export(png, "PNG", (int)(sw * scale), (int)(sh * scale));
+            var sum = new double[5, 3];
+            using (var b = new Bitmap(png))
+            {
+                BitmapData data = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                var px = new int[b.Width * b.Height];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+                b.UnlockBits(data);
+                for (int y = 0; y < b.Height; y++)
+                    for (int x = 0; x < b.Width; x++)
+                    {
+                        int c = px[y * b.Width + x];
+                        int r = (c >> 16) & 255, g = (c >> 8) & 255, bl = c & 255;
+                        int max = Math.Max(r, Math.Max(g, bl)), min = Math.Min(r, Math.Min(g, bl));
+                        if (max < 40 || max - min < 0.5 * max) continue;
+                        double h = Hue(r, g, bl);
+                        // red, green, blue, yellow quarters; magenta sides
+                        int k = h < 25 || h > 335 ? 0 : h < 85 ? 3 : h < 170 ? 1 : h > 200 && h < 270 ? 2 : h >= 285 && h <= 320 ? 4 : -1;
+                        if (k < 0) continue;
+                        sum[k, 0] += x; sum[k, 1] += y; sum[k, 2]++;
+                    }
+            }
+            Func<int, int, double> at = (k, i) => sum[k, 2] > 0 ? sum[k, i] / sum[k, 2] / scale : double.NaN;
+            double cx = (at(0, 0) + at(1, 0) + at(2, 0) + at(3, 0)) / 4, cy = (at(0, 1) + at(1, 1) + at(2, 1) + at(3, 1)) / 4;
+            double face = Math.Min(Math.Min(sum[0, 2], sum[1, 2]), Math.Min(sum[2, 2], sum[3, 2]));
+            return new[] { (at(1, 0) - at(0, 0)) / 100, (at(1, 1) - at(0, 1)) / 100, (at(2, 0) - at(0, 0)) / 50, (at(2, 1) - at(0, 1)) / 50, face, 0,
+                           sum[4, 2] > 0 ? at(4, 0) - cx : 0, sum[4, 2] > 0 ? at(4, 1) - cy : 0, sum[4, 2] };
+        }
+
+        /// <summary>
+        /// The whole orientation from what is drawn: columns the object's own x, y and z axes in slide axes (x right, y down,
+        /// z into the slide). The drawn x and y parts are measured; their depth parts follow from each axis being one long
+        /// and the two being square to each other, but for one sign for both, which the side the sides show on settles (they
+        /// show where the object's z axis, its back, points). Null when the face is too edge on to measure.
+        /// </summary>
+        private static double[,] Rebuild(double[] m)
+        {
+            if (m[4] < 1500 || double.IsNaN(m[0]) || double.IsNaN(m[3])) return null;
+            double r00 = m[0], r10 = m[1], r01 = m[2], r11 = m[3];
+            double a = Math.Sqrt(Math.Max(0, 1 - r00 * r00 - r10 * r10)), b = Math.Sqrt(Math.Max(0, 1 - r01 * r01 - r11 * r11));
+            // of the four signs the depth parts can have: those whose back points where the sides show, and of them the one
+            // whose x and y axes are most nearly square (x . y = 0); a depth part near 0 makes that sign a guess, which is
+            // why the product of the two is not used on its own
+            double[,] best = null;
+            double bestScore = double.MaxValue;
+            foreach (int s1 in new[] { 1, -1 })
+                foreach (int s2 in new[] { 1, -1 })
+                {
+                    double r20 = s1 * a, r21 = s2 * b;
+                    double square = Math.Abs(r00 * r01 + r10 * r11 + r20 * r21);
+                    // z = x × y on the slide: where the back points
+                    double zx = r10 * r21 - r20 * r11, zy = r20 * r01 - r00 * r21;
+                    bool agrees = m[8] < 200 || zx * m[6] + zy * m[7] >= 0;
+                    double score = square + (agrees ? 0 : 10);
+                    if (score < bestScore) { bestScore = score; best = WithZ(r00, r10, r20, r01, r11, r21); }
+                }
+            return best;
+        }
+
+        private static double[,] WithZ(double r00, double r10, double r20, double r01, double r11, double r21)
+        {
+            // made exactly square and one long (what is measured is a little off): x as it is, y square to it, z = x × y,
+            // which points into the slide when x points right and y down
+            double n = Math.Sqrt(r00 * r00 + r10 * r10 + r20 * r20);
+            r00 /= n; r10 /= n; r20 /= n;
+            double d = r00 * r01 + r10 * r11 + r20 * r21;
+            r01 -= d * r00; r11 -= d * r10; r21 -= d * r20;
+            n = Math.Sqrt(r01 * r01 + r11 * r11 + r21 * r21);
+            r01 /= n; r11 /= n; r21 /= n;
+            return new[,]
+            {
+                { r00, r01, r10 * r21 - r20 * r11 },
+                { r10, r11, r20 * r01 - r00 * r21 },
+                { r20, r21, r00 * r11 - r10 * r01 },
+            };
+        }
+
+        /// <summary>How far apart two orientations are: the angle of the turn from one to the other, in degrees.</summary>
+        private static double AngleBetween(double[,] a, double[,] b)
+        {
+            // trace of a · bᵀ = 1 + 2 cos(angle)
+            double tr = 0;
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) tr += a[i, k] * b[i, k];
+            return Math.Acos(Math.Max(-1, Math.Min(1, (tr - 1) / 2))) * 180 / Math.PI;
         }
 
         /// <summary>{x, y of the object's own x axis; x, y of its own y axis} on the slide, from the centres of the colours.</summary>
@@ -299,6 +605,18 @@ namespace PptSelectionExport
             new ThreeDSelection(R(new[] { a, b, c })).Stack(0, null);
             Check("one moved below the others is now the bottom of the stack", Near(b.ThreeD.Z, -50) && Near(a.ThreeD.Z, -40) && Near(c.ThreeD.Z, -31),
                 a.ThreeD.Z + " " + b.ThreeD.Z + " " + c.ThreeD.Z);
+
+            // the top and bottom the Height and Thickness windows show (c: depth 5 and a bevel of 4, at -31; a: depth 10, at -40)
+            double[] faces = new ThreeDSelection(R(new[] { c })).FirstFaces(SizeEntry.None, SizeEntry.None, false);
+            Check("faces: the top is the height, the bottom the depth and the bevel below it", Near(faces[0], -31) && Near(faces[1], -40), faces[0] + " / " + faces[1]);
+            faces = new ThreeDSelection(R(new[] { c, a })).FirstFaces(SizeEntry.Points(10), SizeEntry.None, false);
+            Check("faces for a height typed: the first object's, at that height", Near(faces[0], 10) && Near(faces[1], 1), faces[0] + " / " + faces[1]);
+            faces = new ThreeDSelection(R(new[] { a })).FirstFaces(SizeEntry.None, SizeEntry.Points(30), false);
+            Check("faces for a thickness typed: the top stays, the bottom goes down", Near(faces[0], -40) && Near(faces[1], -70), faces[0] + " / " + faces[1]);
+            faces = new ThreeDSelection(R(new[] { a })).FirstFaces(SizeEntry.None, SizeEntry.Points(30), true);
+            Check("faces for a thickness typed, bottom kept: the top rises", Near(faces[0], -20) && Near(faces[1], -50), faces[0] + " / " + faces[1]);
+            faces = new ThreeDSelection(R(new[] { a })).FirstFaces(SizeEntry.None, SizeEntry.Factor(0.5), false);
+            Check("faces for 50%: half the depth below the same top", Near(faces[0], -40) && Near(faces[1], -45), faces[0] + " / " + faces[1]);
 
             // putting back what a window previewed
             var sel = new ThreeDSelection(R(new[] { a, b, c }));

@@ -36,8 +36,8 @@ namespace PptSelectionExport
         private const string AlignRefEn = " One object on its own is aligned to the slide. With Align to Object on, the first object you selected stays put and the others align to it.";
 
         // the part the three turning tooltips share
-        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴。每次转的角度在“步长”里选；选了多个对象或组合时，每个对象各自绕自己的轴转。每次单击都可以用 Ctrl+Z 撤销。";
-        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's. Choose how far in Step. With several objects or a group selected, each one turns about its own axes. Ctrl+Z undoes each click.";
+        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴。每次转的角度在“步长”里选。组合作为一个整体转，里面各层的厚度和高度跟着一起转（组合里的对象各自转成不同角度时，就各自绕自己的轴转）；选了多个对象时，每个对象各自绕自己的轴转，想一起转就先组合。每次单击都可以用 Ctrl+Z 撤销。";
+        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's. Choose how far in Step. A group turns as one piece, its layers keeping their thickness and heights (when the shapes in it are turned each their own way, each turns about its own axes). Several objects selected each turn about their own axes: group them to turn them as one. Ctrl+Z undoes each click.";
 
         // the part every boolean tooltip shares
         private const string MergeRefZh = "结果沿用第一个选中的形状的格式（填充、线条）：先单击它，再按住 Shift 或 Ctrl 单击其他形状。至少选 2 个形状。";
@@ -333,8 +333,8 @@ namespace PptSelectionExport
             { "height.label", new[] { "高度", "Height" } },
             { "height.tip", new[] { "距地面高度", "Distance from ground" } },
             { "height.super", new[] {
-                "选中对象在三维空间里的高度，也就是 PowerPoint 三维旋转里的“距地面高度”。它沿对象自己的法线方向，跟着对象一起转；厚度从这个高度往下长。几个对象要一层压一层时，用“依次叠放”。",
-                "How high the selected objects stand in 3-D, PowerPoint's Distance from Ground. It goes along the object's own normal and turns with it; the thickness grows down from this height. To put objects one on top of the other, use Stack." } },
+                "选中对象在三维空间里的高度，也就是 PowerPoint 三维旋转里的“距地面高度”：上表面离地面多高。厚度从上表面往下长，下表面距地面 = 高度 − 厚度（有棱台时再减去棱台深度）。它沿对象自己的法线方向，跟着对象一起转。几个对象要一层压一层时，用“依次叠放”。",
+                "How high the selected objects stand in 3-D, PowerPoint's Distance from Ground: how far the top is from the ground. The thickness grows down from the top, so the bottom is the height minus the thickness (and the bevels). It goes along the object's own normal and turns with it. To put objects one on top of the other, use Stack." } },
             { "height.set", new[] { "设置高度…", "Set Height…" } },
             { "height.set.super", new[] {
                 "输入选中对象的距地面高度（磅），边输入边在幻灯片上预览。选了多个对象时，第一个选中的对象到这个高度，其他对象跟着移动同样的距离，相对高度不变。",
@@ -356,10 +356,13 @@ namespace PptSelectionExport
                 "按离你的远近重新排列选中对象的前后次序：近的（通常是高的）在前面。PowerPoint 按前后次序一个个画三维对象，不管谁离得近，所以叠在一起的对象要这样排才对。只在选中的对象之间调换，其他对象的位置不变。",
                 "Reorders the selected objects by how near they are to you: the nearest (usually the highest) in front. PowerPoint draws 3-D objects one after the other in their stacking order, whichever is nearer, so objects on top of each other only look right in this order. Only the selected objects change places among themselves; other shapes keep theirs." } },
             { "height.title", new[] { "高度", "Height" } },
-            { "height.caption", new[] { "距地面高度（磅）", "Distance from ground (pt)" } },
-            { "height.current", new[] { "现在距地面 {0} 磅", "Now {0} pt from the ground" } },
-            { "height.current.many", new[] { "{0} 个对象，高 {1} ～ {2} 磅，第一个 {3} 磅", "{0} objects, {1} to {2} pt high; the first {3} pt" } },
-            { "height.current.same", new[] { "选中了 {0} 个对象，都距地面 {1} 磅", "{0} objects selected, all {1} pt from the ground" } },
+            { "height.caption", new[] { "上表面距地面（磅）", "Top from the ground (pt)" } },
+            { "height.current", new[] { "现在上表面距地面 {0} 磅，下表面 {1} 磅", "Now the top is {0} pt from the ground, the bottom {1} pt" } },
+            { "height.current.many", new[] { "{0} 个对象，上表面高 {1} ～ {2} 磅，第一个 {3} 磅", "{0} objects, tops {1} to {2} pt high; the first {3} pt" } },
+            { "height.current.same", new[] { "选中了 {0} 个对象，上表面都距地面 {1} 磅", "{0} objects selected, all with the top {1} pt from the ground" } },
+            { "faces.top", new[] { "上表面 {0} 磅", "Top {0} pt" } },
+            { "faces.bottom", new[] { "下表面 {0} 磅", "Bottom {0} pt" } },
+            { "faces.first", new[] { "第一个对象：", "The first object:" } },
             { "height.hint", new[] { "沿对象自己的法线移动，可以是负数", "Along the object's own normal; may be negative" } },
             { "height.hint.many", new[] { "其他对象跟着一起移动，相对高度不变", "The others move with it, keeping their heights apart" } },
             { "height.invalid", new[] { "请输入 -2880 到 2880 磅之间的高度", "Enter a height from -2880 to 2880 pt" } },

@@ -234,20 +234,24 @@ sets their thickness, and stacks several 3-D objects one on top of the other.
   The difference comes once it is turned. PowerPoint applies its three angles in a fixed order (X, then Y about the screen's
   horizontal axis, then Z about the axis into the screen), so after a turn, changing Y or Z no longer turns the object about
   its own axis, and the pose you want is hard to reach. The add-in combines the object's pose with the turn and works the
-  three angles out again, so every step is about the object's own axis. With several objects or a group selected, each one
-  turns about its own axes; each click is one undo step.
+  three angles out again, so every step is about the object's own axis. A group turns as one piece, as PowerPoint turns a group:
+  its shapes keep their thickness and heights, so a stack of layers turns as a whole (when the shapes in a group are each turned
+  their own way, such as the faces of a box, each turns about its own axes instead). Several objects selected each turn about
+  their own axes: group them to turn them as one. Each click is one undo step.
 - **Thickness**: PowerPoint's Depth. Pick 0 to 100 pt in the list by its preview, or choose **More Thickness…** to type one
   (2 mm, 0.5 cm or 50% work too), previewed as you type. As in PowerPoint, the face stays and the object gets thicker behind it;
   with *Keep the bottom, raise the face* the bottom stays and the top rises (remembered, and used for the list as well).
-- **Height**: PowerPoint's Distance from Ground. It goes along the object's own normal and turns with it, so objects turned
-  the same way stand above one another at different heights. The menu has:
-  - **Set Height…**: type the height in points, previewed as you type. With several objects, the first one selected goes
+- **Height**: PowerPoint's Distance from Ground, that is how far the **top** is from the ground; the thickness (and any
+  bevel) is below it, so the bottom is at the height minus the thickness. It goes along the object's own normal and turns
+  with it, so objects turned the same way stand above one another at different heights. The menu has:
+  - **Set Height…**: type the height of the top in points, previewed as you type; beside the field the window shows where
+    the top and the bottom will be (the Thickness window does the same). With several objects, the first one selected goes
     to this height and the others move as far, so their heights relative to each other stay.
   - **Stack**: one on top of the other. In the order of their tops from the bottom up (objects with their tops at the
     same height, such as new ones, in the order you selected them), each one's bottom sits on the top of the one below;
     the lowest stays, and bevels count as thickness. Click it again after changing a thickness and they touch again.
   - **Stack with Gaps…**: the same, with the gap you type between the layers: for exploded views.
-  - **Same Height**: every object at the height of the first one selected.
+  - **Same Height**: every object's top at the height of the first one selected.
   - **Order by Height**: PowerPoint draws 3-D objects one after the other in their stacking order, whichever is nearer
     to you, so a higher layer must be further forward to cover the lower ones. Stacking does this by itself; use this after
     changing heights by hand. Only the selected objects change places among themselves; other shapes keep theirs.

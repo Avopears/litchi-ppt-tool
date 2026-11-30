@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.11.0.0")]
-[assembly: AssemblyFileVersion("1.11.0.0")]
+[assembly: AssemblyVersion("1.11.1.0")]
+[assembly: AssemblyFileVersion("1.11.1.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -697,6 +697,8 @@ namespace PptSelectionExport
                     Note = Strings.T("threed.note"), Warning = objects.AllFlat ? Strings.T("threed.flat") : null,
                     Check = Strings.T("depth.check"), CheckOn = _settings.DepthKeepBottom,
                     Start = objects.FirstDepth, Min = 0, Max = ThreeDSelection.MaxDepth, Percent = true,
+                    Faces = (e, keepBottom) => objects.FirstFaces(SizeEntry.None, e, keepBottom),
+                    FacesOf = objects.Count > 1 ? Strings.T("faces.first") : null,
                 };
                 ThreeDWindow(owner, win, objects, spec,
                     (form, e) => objects.SetDepth(e, form.Checked, StartUndoEntry),
@@ -760,7 +762,8 @@ namespace PptSelectionExport
                     return;
                 }
                 double[] span = objects.HeightRange();
-                string current = objects.Count == 1 ? Strings.T("height.current", ThreeDSelection.Pt(objects.FirstHeight))
+                double[] faces = objects.FirstFaces(SizeEntry.None, SizeEntry.None, false);
+                string current = objects.Count == 1 ? Strings.T("height.current", ThreeDSelection.Pt(faces[0]), ThreeDSelection.Pt(faces[1]))
                     : Math.Abs(span[1] - span[0]) < 0.005 ? Strings.T("height.current.same", objects.Count, ThreeDSelection.Pt(span[0]))
                     : Strings.T("height.current.many", objects.Count, ThreeDSelection.Pt(span[0]), ThreeDSelection.Pt(span[1]), ThreeDSelection.Pt(objects.FirstHeight));
                 spec = new ThreeDValueForm.Spec
@@ -769,6 +772,8 @@ namespace PptSelectionExport
                     Hint = Strings.T(objects.Count > 1 ? "height.hint.many" : "height.hint"), Invalid = Strings.T("height.invalid"),
                     Note = Strings.T("threed.note"), Warning = objects.AllFlat ? Strings.T("threed.flat") : null,
                     Start = objects.FirstHeight, Min = -ThreeDSelection.MaxHeight, Max = ThreeDSelection.MaxHeight,
+                    Faces = (e, keepBottom) => objects.FirstFaces(e, SizeEntry.None, false),
+                    FacesOf = objects.Count > 1 ? Strings.T("faces.first") : null,
                 };
                 ThreeDWindow(owner, win, objects, spec, (form, e) => objects.MoveTo(e.Given ? e.Value : objects.FirstHeight, StartUndoEntry), null);
             }
