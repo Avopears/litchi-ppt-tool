@@ -245,17 +245,29 @@
                     screentip="{{height.order}}" supertip="{{height.order.super}}" />
           </menu>
         </group>
+        <!-- symbols for schematics (circuits first), put on the slide as editable shapes -->
+        <group id="grpLibrary" label="{{grp.library}}" getImage="GetImage">
+          <button id="btnLibrary" label="{{lib.label}}" size="large" getImage="GetImage" onAction="OnLibrary"
+                  screentip="{{lib.tip}}" supertip="{{lib.super}}" />
+        </group>
         <!-- the size of the slides, and scrolling through them continuously in Normal view -->
-        <group id="grpSlide" label="{{grp.slide}}">
+        <group id="grpSlide" label="{{grp.slide}}" getImage="GetImage">
           <button id="btnSlideSize" label="{{size.label}}" size="large" getImage="GetImage" onAction="OnSlideSize"
                   screentip="{{size.tip}}" supertip="{{size.super}}" />
           <toggleButton id="tglContinuous" label="{{scroll.label}}" size="large" getImage="GetImage" getPressed="GetPressed"
                         onAction="OnContinuousScroll" screentip="{{scroll.tip}}" supertip="{{scroll.super}}" />
         </group>
         <!-- tools for the whole file -->
-        <group id="grpFile" label="{{grp.file}}">
+        <group id="grpFile" label="{{grp.file}}" getImage="GetImage">
           <button id="btnSlim" label="{{slim.label}}" size="large" getImage="GetImage" onAction="OnSlim"
                   screentip="{{slim.tip}}" supertip="{{slim.super}}" />
+        </group>
+        <group id="grpAbout" label="{{grp.about}}" getImage="GetImage">
+          <button id="btnAbout" label="{{about.label}}" size="large" getImage="GetImage" onAction="OnAbout"
+                  screentip="{{about.tip}}" supertip="{{about.super}}" />
+          <labelControl id="lblVersion" label="{{about.ribbon.version}}" />
+          <button id="btnUpdate" label="{{update.label}}" getImage="GetImage" onAction="OnCheckUpdate"
+                  screentip="{{update.tip}}" supertip="{{update.super}}" />
         </group>
       </tab>
     </tabs>

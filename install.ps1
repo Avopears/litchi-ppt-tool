@@ -1,4 +1,4 @@
-﻿# 安装“选区导出”插件（仅当前用户，不需要管理员权限）。
+﻿# 安装 Litchi PPT Tool 插件（仅当前用户，不需要管理员权限）。
 # 做两件事：1) 把 DLL 复制到 %LOCALAPPDATA%\Litchi Tool
 #           2) 在当前用户的注册表里登记这个 COM 加载项，让 PowerPoint 启动时加载它
 $ErrorActionPreference = 'Stop'
@@ -29,41 +29,45 @@ Unblock-File -Path $installed -ErrorAction SilentlyContinue
 $asmName  = [Reflection.AssemblyName]::GetAssemblyName($installed)
 $codeBase = 'file:///' + $installed.Replace('\', '/')   # 不做 URL 转义，路径里有中文或空格也能加载
 
+# Office 从这个 DLL 创建两个类：插件本身，和组件库的任务窗格（GUID 见 src\Connect.cs 和 src\SymbolPane.cs）
+$classes = @(@($progId, $clsid), @('PptSelectionExport.SymbolPane', '{5E7C2A94-3B1F-4D6A-8E0C-9F41B7D2A6C3}'))
+
 # 先把旧版本的登记清干净，再写入新的
-foreach ($old in "HKCU:\Software\Microsoft\Office\PowerPoint\Addins\$progId", "HKCU:\Software\Classes\$progId",
-                 "HKCU:\Software\Classes\CLSID\$clsid", "HKCU:\Software\Classes\Wow6432Node\CLSID\$clsid") {
-    if (Test-Path $old) { Remove-Item -Path $old -Recurse -Force }
-}
+$old = @("HKCU:\Software\Microsoft\Office\PowerPoint\Addins\$progId")
+foreach ($c in $classes) { $old += "HKCU:\Software\Classes\$($c[0])", "HKCU:\Software\Classes\CLSID\$($c[1])", "HKCU:\Software\Classes\Wow6432Node\CLSID\$($c[1])" }
+foreach ($o in $old) { if (Test-Path $o) { Remove-Item -Path $o -Recurse -Force } }
 
 function Set-Default([string]$key, [string]$value) {
     New-Item -Path $key -Force | Out-Null
     Set-Item -Path $key -Value $value
 }
 
-# 64 位和 32 位 Office 各看一个注册表视图，两边都登记
-foreach ($classes in 'HKCU:\Software\Classes', 'HKCU:\Software\Classes\Wow6432Node') {
-    $k = "$classes\CLSID\$clsid"
-    if (Test-Path $k) { Remove-Item -Path $k -Recurse -Force }   # 清掉旧版本的登记
-    Set-Default $k $progId
-    Set-Default "$k\ProgId" $progId
-    New-Item -Path "$k\Implemented Categories\{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}" -Force | Out-Null
-    foreach ($s in "$k\InprocServer32", "$k\InprocServer32\$($asmName.Version)") {
-        New-Item -Path $s -Force | Out-Null
-        Set-ItemProperty -Path $s -Name 'Class' -Value $progId
-        Set-ItemProperty -Path $s -Name 'Assembly' -Value $asmName.FullName
-        Set-ItemProperty -Path $s -Name 'RuntimeVersion' -Value 'v4.0.30319'
-        Set-ItemProperty -Path $s -Name 'CodeBase' -Value $codeBase
+foreach ($c in $classes) {
+    $cProgId = $c[0]; $cClsid = $c[1]
+    # 64 位和 32 位 Office 各看一个注册表视图，两边都登记
+    foreach ($root in 'HKCU:\Software\Classes', 'HKCU:\Software\Classes\Wow6432Node') {
+        $k = "$root\CLSID\$cClsid"
+        Set-Default $k $cProgId
+        Set-Default "$k\ProgId" $cProgId
+        New-Item -Path "$k\Implemented Categories\{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}" -Force | Out-Null
+        foreach ($s in "$k\InprocServer32", "$k\InprocServer32\$($asmName.Version)") {
+            New-Item -Path $s -Force | Out-Null
+            Set-ItemProperty -Path $s -Name 'Class' -Value $cProgId
+            Set-ItemProperty -Path $s -Name 'Assembly' -Value $asmName.FullName
+            Set-ItemProperty -Path $s -Name 'RuntimeVersion' -Value 'v4.0.30319'
+            Set-ItemProperty -Path $s -Name 'CodeBase' -Value $codeBase
+        }
+        Set-Item -Path "$k\InprocServer32" -Value 'mscoree.dll'
+        Set-ItemProperty -Path "$k\InprocServer32" -Name 'ThreadingModel' -Value 'Both'
     }
-    Set-Item -Path "$k\InprocServer32" -Value 'mscoree.dll'
-    Set-ItemProperty -Path "$k\InprocServer32" -Name 'ThreadingModel' -Value 'Both'
+    Set-Default "HKCU:\Software\Classes\$cProgId" $cProgId
+    Set-Default "HKCU:\Software\Classes\$cProgId\CLSID" $cClsid
 }
-Set-Default "HKCU:\Software\Classes\$progId" $progId
-Set-Default "HKCU:\Software\Classes\$progId\CLSID" $clsid
 
 $addin = "HKCU:\Software\Microsoft\Office\PowerPoint\Addins\$progId"
 New-Item -Path $addin -Force | Out-Null
-Set-ItemProperty -Path $addin -Name 'FriendlyName' -Value '选区导出 Export Selection (PDF / SVG / PNG / JPG)'
-Set-ItemProperty -Path $addin -Name 'Description' -Value '把选中的对象按最小外接矩形导出为 PDF、SVG、PNG 或 JPG，可设置背景颜色或透明；另有对齐、旋转和布尔运算工具。 Export the selected objects, cropped to their bounding box, as PDF, SVG, PNG or JPG; plus align, rotate and merge-shape tools.'
+Set-ItemProperty -Path $addin -Name 'FriendlyName' -Value 'Litchi PPT Tool'
+Set-ItemProperty -Path $addin -Name 'Description' -Value '为 SCI 论文配图和科研绘图准备的 PowerPoint 插件：把选中内容导出为 PDF / SVG / PNG / JPG，以及对齐、布尔运算、样式、矩阵排版、3D 工具和组件库。 A PowerPoint add-in for figures in scientific papers: export the selection as PDF / SVG / PNG / JPG; align, merge, style, matrix layout, 3-D tools and a symbol library.'
 Set-ItemProperty -Path $addin -Name 'LoadBehavior' -Value 3 -Type DWord
 
 Write-Host "安装完成 / Installed: $installed" -ForegroundColor Green

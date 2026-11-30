@@ -1,4 +1,4 @@
-﻿# 卸载“选区导出”插件：删除注册表登记和已复制的 DLL。
+﻿# 卸载 Litchi PPT Tool 插件：删除注册表登记和已复制的 DLL。
 $ErrorActionPreference = 'Stop'
 $progId = 'PptSelectionExport.Connect'
 $clsid  = '{A0181EA2-7061-43C3-9086-B72894478235}'
@@ -14,6 +14,10 @@ $keys = @(
     "HKCU:\Software\Classes\$progId",
     "HKCU:\Software\Classes\CLSID\$clsid",
     "HKCU:\Software\Classes\Wow6432Node\CLSID\$clsid",
+    # the symbol library's task pane
+    'HKCU:\Software\Classes\PptSelectionExport.SymbolPane',
+    'HKCU:\Software\Classes\CLSID\{5E7C2A94-3B1F-4D6A-8E0C-9F41B7D2A6C3}',
+    'HKCU:\Software\Classes\Wow6432Node\CLSID\{5E7C2A94-3B1F-4D6A-8E0C-9F41B7D2A6C3}',
     'HKCU:\Software\PptSelectionExport'
 )
 foreach ($k in $keys) {

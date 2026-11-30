@@ -3,7 +3,7 @@
 # It starts PowerPoint, builds throw-away presentations, exports many kinds of selections,
 # aligns and distributes shapes (comparing with PowerPoint's own commands) and prints one line
 # per case. Exported files are written to tests\out. "align" runs everything but the export tests;
-# "align corner", "align matrix", "align size", "align slim" or "align threed" runs only the named suite.
+# "align corner", "align matrix", "align size", "align slim", "align threed" or "align symbols" runs only the named suite.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
@@ -16,9 +16,9 @@ function Find-Pia([string]$name) {
 $out = Join-Path $root 'tests\out'
 New-Item -ItemType Directory -Force $out | Out-Null
 $exe = Join-Path $out 'TestHarness.exe'
-$core = 'Strings.cs', 'SvgTools.cs', 'PdfCropper.cs', 'Exporter.cs', 'PictureSources.cs', 'PdfPictures.cs', 'Aligner.cs', 'ShapeTools.cs', 'StyleTools.cs', 'CornerTools.cs', 'ShapeSizeTools.cs', 'ThreeDTools.cs', 'TextSizeTools.cs', 'TextFontTools.cs', 'FontCatalog.cs', 'LineCaps.cs', 'MatrixTools.cs', 'Slimmer.cs', 'SlideResizer.cs', 'ColorPicker.cs', 'Settings.cs' |
+$core = 'Strings.cs', 'SvgTools.cs', 'PdfCropper.cs', 'Exporter.cs', 'PictureSources.cs', 'PdfPictures.cs', 'Aligner.cs', 'ShapeTools.cs', 'StyleTools.cs', 'CornerTools.cs', 'ShapeSizeTools.cs', 'ThreeDTools.cs', 'TextSizeTools.cs', 'TextFontTools.cs', 'FontCatalog.cs', 'LineCaps.cs', 'MatrixTools.cs', 'Slimmer.cs', 'SlideResizer.cs', 'ColorPicker.cs', 'Settings.cs', 'Symbols.cs', 'SymbolCatalog.cs', 'SymbolInserter.cs' |
     ForEach-Object { Join-Path $root "src\$_" }
-$tests = 'TestHarness.cs', 'PictureTests.cs', 'AlignTests.cs', 'ShapeToolsTests.cs', 'StyleTests.cs', 'CornerTests.cs', 'ShapeSizeTests.cs', 'ThreeDTests.cs', 'TextSizeTests.cs', 'TextFontTests.cs', 'CapTests.cs', 'MatrixTests.cs', 'ResizeTests.cs', 'SlimTests.cs' | ForEach-Object { Join-Path $root "tests\$_" }
+$tests = 'TestHarness.cs', 'PictureTests.cs', 'AlignTests.cs', 'ShapeToolsTests.cs', 'StyleTests.cs', 'CornerTests.cs', 'ShapeSizeTests.cs', 'ThreeDTests.cs', 'TextSizeTests.cs', 'TextFontTests.cs', 'CapTests.cs', 'MatrixTests.cs', 'ResizeTests.cs', 'SlimTests.cs', 'SymbolTests.cs' | ForEach-Object { Join-Path $root "tests\$_" }
 
 & $csc /nologo /codepage:65001 /target:exe "/out:$exe" "/link:$(Find-Pia 'Microsoft.Office.Interop.PowerPoint')" "/link:$(Find-Pia 'office')" `
     /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll /r:System.IO.Compression.dll $core $tests

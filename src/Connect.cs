@@ -14,9 +14,9 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
-[assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.11.1.0")]
-[assembly: AssemblyFileVersion("1.11.1.0")]
+[assembly: AssemblyProduct("Litchi PPT Tool")]
+[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyFileVersion("1.12.0.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -40,7 +40,7 @@ namespace PptSelectionExport
     [Guid("A0181EA2-7061-43C3-9086-B72894478235")]
     [ProgId("PptSelectionExport.Connect")]
     [ClassInterface(ClassInterfaceType.AutoDispatch)]
-    public sealed class Connect : IDTExtensibility2, Office.IRibbonExtensibility
+    public sealed class Connect : IDTExtensibility2, Office.IRibbonExtensibility, Office.ICustomTaskPaneConsumer
     {
         private enum Kind { Pdf, Svg, Image }
 
@@ -51,6 +51,11 @@ namespace PptSelectionExport
         private readonly FontCatalog _fontCatalog = new FontCatalog();
         private Office.IRibbonUI _ribbon;
         private Settings _settings = Settings.Load();
+
+        // the symbol library: a task pane per document window, or a window of its own where Office makes no task pane
+        private Office.ICTPFactory _ctpFactory;
+        private readonly Dictionary<int, Office.CustomTaskPane> _libraryPanes = new Dictionary<int, Office.CustomTaskPane>();
+        private SymbolWindow _libraryWindow;
 
         // ------------------------------------------------------------ add-in lifetime
 
@@ -71,6 +76,10 @@ namespace PptSelectionExport
         {
             Microsoft.Win32.SystemEvents.InstalledFontsChanged -= _fontCatalog.Invalidate;
             if (_scroll != null) { _scroll.Dispose(); _scroll = null; }
+            foreach (Office.CustomTaskPane ctp in _libraryPanes.Values) { try { ctp.Delete(); } catch { } }
+            _libraryPanes.Clear();
+            if (_libraryWindow != null) { try { _libraryWindow.Dispose(); } catch { } _libraryWindow = null; }
+            _ctpFactory = null;
             _ribbon = null;
             _app = null;
             GC.Collect();
@@ -89,7 +98,8 @@ namespace PptSelectionExport
             using (Stream s = typeof(Connect).Assembly.GetManifestResourceStream("PptSelectionExport.Ribbon.xml"))
             using (var r = new StreamReader(s, Encoding.UTF8))
                 xml = r.ReadToEnd();
-            return Regex.Replace(xml, @"\{\{([a-z.]+)\}\}", m => SecurityElement.Escape(Strings.T(m.Groups[1].Value)));
+            return Regex.Replace(xml, @"\{\{([a-z.]+)\}\}", m => SecurityElement.Escape(m.Groups[1].Value == "about.ribbon.version"
+                ? Strings.T("about.ribbon.version", Updater.Text(Updater.Current)) : Strings.T(m.Groups[1].Value)));
         }
 
         public void OnRibbonLoad(Office.IRibbonUI ribbon)
@@ -119,6 +129,13 @@ namespace PptSelectionExport
                     case "btnSvg": bmp = Icons.Document("SVG", Color.FromArgb(234, 138, 20)); break;
                     case "btnImage": bmp = Icons.Document("PNG", Color.FromArgb(30, 136, 90)); break;
                     case "btnSlim": bmp = Icons.Slim(); break;
+                    case "grpAbout":
+                    case "btnAbout": bmp = Icons.About(); break;
+                    case "grpLibrary":
+                    case "btnLibrary": bmp = Icons.Library(); break;
+                    case "grpSlide": bmp = Icons.SlideSize(); break;
+                    case "grpFile": bmp = Icons.Slim(); break;
+                    case "btnUpdate": bmp = Icons.Update(16); break;
                     case "btnSlideSize": bmp = Icons.SlideSize(); break;
                     case "tglContinuous": bmp = Icons.ContinuousPages(); break;
                     case "btnMatrixLayout": bmp = Icons.MatrixLayoutGlyph(16); break;
@@ -1162,6 +1179,108 @@ namespace PptSelectionExport
         /// now, unsaved changes included). The window compresses that copy and saves the result
         /// under a new name; the open presentation is not touched.
         /// </summary>
+        // ------------------------------------------------------------ symbol library
+
+        /// <summary>Office hands over what makes task panes (it asks every add-in that can take it).</summary>
+        public void CTPFactoryAvailable(Office.ICTPFactory CTPFactoryInst)
+        {
+            _ctpFactory = CTPFactoryInst;
+        }
+
+        /// <summary>
+        /// Shows the symbol library in a task pane on the right of the active window, or hides it when it is showing.
+        /// PowerPoint gives each document window its own panes, so each window gets its own library.
+        /// </summary>
+        public void OnLibrary(Office.IRibbonControl control)
+        {
+            PowerPoint.DocumentWindow win = null;
+            try { win = _app.ActiveWindow; } catch { }
+            int key = 0;
+            try { if (win != null) key = win.HWND; } catch { }
+            Office.CustomTaskPane ctp;
+            if (key != 0 && _libraryPanes.TryGetValue(key, out ctp))
+            {
+                try { ctp.Visible = !ctp.Visible; return; }
+                catch { _libraryPanes.Remove(key); }        // its window was closed
+            }
+            if (win != null && _ctpFactory != null)
+            {
+                try
+                {
+                    ctp = _ctpFactory.CreateCTP("PptSelectionExport.SymbolPane", Strings.T("lib.title"), win);
+                    var pane = ctp.ContentControl as SymbolPane;
+                    if (pane != null)
+                    {
+                        pane.Insert = InsertSymbol;
+                        pane.Settings = _settings;
+                        ctp.DockPosition = Office.MsoCTPDockPosition.msoCTPDockPositionRight;
+                        // the width is in screen pixels: three columns of symbols at any display scaling
+                        float scale = 1f;
+                        try { scale = Math.Max(1f, GetDpiForWindow(new IntPtr(key)) / 96f); } catch (EntryPointNotFoundException) { }
+                        try { ctp.Width = (int)Math.Round(330 * scale); } catch { }
+                        ctp.Visible = true;
+                        _libraryPanes[key] = ctp;
+                        return;
+                    }
+                    try { ctp.Delete(); } catch { }
+                }
+                catch (COMException) { }        // the pane's class is not registered (an install from before it): use a window
+            }
+            ShowLibraryWindow();
+        }
+
+        private void ShowLibraryWindow()
+        {
+            if (_libraryWindow == null || _libraryWindow.IsDisposed)
+            {
+                Rectangle frame = Rectangle.Empty;
+                IWin32Window owner = Owner();
+                RECT r;
+                if (owner != null && GetWindowRect(owner.Handle, out r)) frame = Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
+                _libraryWindow = new SymbolWindow(frame);
+                _libraryWindow.Pane.Insert = InsertSymbol;
+                _libraryWindow.Pane.Settings = _settings;
+                _libraryWindow.Show(owner);
+            }
+            else if (_libraryWindow.Visible) _libraryWindow.Hide();
+            else _libraryWindow.Show();
+        }
+
+        /// <summary>Puts a symbol in the middle of the slide in the active window, as one step to undo; returns what went wrong, or null.</summary>
+        private string InsertSymbol(Symbol s)
+        {
+            PowerPoint.DocumentWindow win = null;
+            try { win = _app.ActiveWindow; } catch { }
+            if (win == null) return Strings.T("lib.err.nowindow");
+            PowerPoint.Slide slide = null;
+            try { slide = win.View.Slide as PowerPoint.Slide; } catch { }
+            if (slide == null) return Strings.T("lib.err.noslide");
+            float scale = _settings.SymbolScale, weight = _settings.SymbolWeight;
+            PointF at = SymbolInserter.Place(slide, s, scale);
+            try { _app.StartNewUndoEntry(); } catch { }
+            PowerPoint.Shape shape = SymbolInserter.Draw(slide, s, at.X, at.Y, scale, weight, 0);
+            try { shape.Select(Office.MsoTriState.msoTrue); } catch { }
+            return null;
+        }
+
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr h);
+
+        // ------------------------------------------------------------ about
+
+        /// <summary>About the add-in, with updating.</summary>
+        public void OnAbout(Office.IRibbonControl control) { ShowAbout(false); }
+
+        /// <summary>The same window, looking for a newer version at once.</summary>
+        public void OnCheckUpdate(Office.IRibbonControl control) { ShowAbout(true); }
+
+        private void ShowAbout(bool check)
+        {
+            IWin32Window owner = Owner();
+            using (var dlg = new AboutForm(check, owner)) dlg.ShowDialog(owner);
+        }
+
         public void OnSlim(Office.IRibbonControl control)
         {
             IWin32Window owner = Owner();

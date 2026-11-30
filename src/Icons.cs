@@ -165,6 +165,60 @@ namespace PptSelectionExport
             return bmp;
         }
 
+        /// <summary>About: an "i" in a blue disc, 32 logical pixels.</summary>
+        public static Bitmap About()
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(32, out g, out s);
+            using (g)
+            using (var blue = new SolidBrush(Color.FromArgb(40, 110, 200)))
+            {
+                g.FillEllipse(blue, 3f, 3f, 26f, 26f);
+                g.FillEllipse(Brushes.White, 14.1f, 7.6f, 3.8f, 3.8f);
+                using (GraphicsPath stem = RoundRect(new RectangleF(14.3f, 13.2f, 3.4f, 11.6f), 1.2f)) g.FillPath(Brushes.White, stem);
+            }
+            return bmp;
+        }
+
+        /// <summary>Symbol library: a card with a resistor and a diode on it, 32 logical pixels.</summary>
+        public static Bitmap Library()
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(32, out g, out s);
+            using (g)
+            {
+                using (GraphicsPath card = RoundRect(new RectangleF(1.5f, 3.5f, 29f, 25f), 3f))
+                {
+                    using (var b = new SolidBrush(Color.FromArgb(232, 241, 251))) g.FillPath(b, card);
+                    using (var pen = new Pen(Color.FromArgb(40, 110, 200), 1f)) g.DrawPath(pen, card);
+                }
+                Color ink = Color.FromArgb(30, 30, 30);
+                SymbolArt.Draw(g, SymbolCatalog.Find("resistor-us"), new RectangleF(3f, 5.5f, 26f, 10f), ink, 1.3f, 1f);
+                SymbolArt.Draw(g, SymbolCatalog.Find("diode"), new RectangleF(3f, 16f, 26f, 11f), ink, 1.3f, 1f);
+            }
+            return bmp;
+        }
+
+        /// <summary>Check for updates: a circling arrow around a short arrow pointing down.</summary>
+        public static Bitmap Update(int logical)
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(logical, out g, out s);
+            using (g)
+            using (var blue = new SolidBrush(Color.FromArgb(40, 110, 200)))
+            using (var pen = new Pen(Color.FromArgb(40, 110, 200), 1.6f) { StartCap = LineCap.Round })
+            {
+                g.ScaleTransform(logical / 16f, logical / 16f);
+                // three quarters of a circle, clockwise from the top left, ending in an arrowhead at the top
+                g.DrawArc(pen, 2f, 2.5f, 12f, 12f, -200, 290);
+                g.FillPolygon(blue, new[] { new PointF(6.6f, 0.4f), new PointF(10.6f, 2.6f), new PointF(6.8f, 5.2f) });
+                // down into the middle
+                g.FillRectangle(blue, 7.3f, 5.6f, 1.4f, 3.6f);
+                g.FillPolygon(blue, new[] { new PointF(5.4f, 8.6f), new PointF(10.6f, 8.6f), new PointF(8f, 11.6f) });
+            }
+            return bmp;
+        }
+
         /// <summary>Checkerboard = "no background".</summary>
         public static Bitmap Checker(int logical)
         {

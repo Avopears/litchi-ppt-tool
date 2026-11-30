@@ -51,6 +51,10 @@ namespace PptSelectionExport
         public double StackGap = 10;
         /// <summary>Continuous Scroll: the wheel moves the slides one under the other in Normal view.</summary>
         public bool ContinuousScroll = false;
+        /// <summary>Symbol library: the line weight of symbols put on a slide, in points.</summary>
+        public float SymbolWeight = 1.5f;
+        /// <summary>Symbol library: their size, 1 = a two-terminal part 60 pt (2.1 cm) long.</summary>
+        public float SymbolScale = 1f;
         /// <summary>Colours chosen in the colour picker, most recent first.</summary>
         public readonly List<Color> RecentColors = new List<Color>();
         private const int MaxRecent = 12;
@@ -129,6 +133,11 @@ namespace PptSelectionExport
                         && step >= 0.1 && step <= 180) s.SpinStep = step;
                     s.DepthKeepBottom = Convert.ToInt32(k.GetValue("DepthKeepBottom", 0), CultureInfo.InvariantCulture) != 0;
                     s.ContinuousScroll = Convert.ToInt32(k.GetValue("ContinuousScroll", 0), CultureInfo.InvariantCulture) != 0;
+                    float symbol;
+                    if (float.TryParse(Convert.ToString(k.GetValue("SymbolWeight", "1.5"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out symbol)
+                        && symbol >= 0.25f && symbol <= 6) s.SymbolWeight = symbol;
+                    if (float.TryParse(Convert.ToString(k.GetValue("SymbolScale", "1"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out symbol)
+                        && symbol >= 0.25f && symbol <= 4) s.SymbolScale = symbol;
                     if (double.TryParse(Convert.ToString(k.GetValue("StackGap", "10"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out gap)
                         && gap >= -ThreeDSelection.MaxHeight && gap <= ThreeDSelection.MaxHeight) s.StackGap = gap;
                     int dpi = Convert.ToInt32(k.GetValue("Dpi", 300), CultureInfo.InvariantCulture);
@@ -176,6 +185,8 @@ namespace PptSelectionExport
                     k.SetValue("SpinStep", SpinStep.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                     k.SetValue("DepthKeepBottom", DepthKeepBottom ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("ContinuousScroll", ContinuousScroll ? 1 : 0, RegistryValueKind.DWord);
+                    k.SetValue("SymbolWeight", SymbolWeight.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
+                    k.SetValue("SymbolScale", SymbolScale.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                     k.SetValue("StackGap", StackGap.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                 }
             }
