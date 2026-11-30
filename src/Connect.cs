@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.9.7.0")]
-[assembly: AssemblyFileVersion("1.9.7.0")]
+[assembly: AssemblyVersion("1.9.8.0")]
+[assembly: AssemblyFileVersion("1.9.8.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -125,6 +125,13 @@ namespace PptSelectionExport
                     case "mnuFont": bmp = Icons.FontGlyph(false, 16); break;
                     case "galFontSize": bmp = Icons.FontGlyph(true, 16); break;
                     case "galCornerRadius": bmp = Icons.CornerRadius(16); break;
+                    case "btnShapeSize": bmp = Icons.SizeGlyph(SizeIcon.Resize, 16); break;
+                    case "mnuUnifySize":
+                    case "btnUnifyBoth": bmp = Icons.SizeGlyph(SizeIcon.Same, 16); break;
+                    case "btnUnifyWidthRatio": bmp = Icons.SizeGlyph(SizeIcon.WidthRatio, 16); break;
+                    case "btnUnifyHeightRatio": bmp = Icons.SizeGlyph(SizeIcon.HeightRatio, 16); break;
+                    case "btnUnifyWidth": bmp = Icons.SizeGlyph(SizeIcon.Width, 16); break;
+                    case "btnUnifyHeight": bmp = Icons.SizeGlyph(SizeIcon.Height, 16); break;
                     case "tglTransparent": bmp = Icons.Checker(32); break;
                     case "tglColor": bmp = Icons.Swatch(_settings.Color, 32); break;
                     case "btnMoreColors": bmp = Icons.Palette(16); break;
@@ -427,6 +434,102 @@ namespace PptSelectionExport
             catch (Exception ex)
             {
                 MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("corner.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        // ------------------------------------------------------------ width and height, same size
+
+        /// <summary>Width and Height: a window with the size of the selection, previewed on the slide while typing; one undo step.</summary>
+        public void OnShapeSize(Office.IRibbonControl control)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.DocumentWindow win;
+                PowerPoint.Selection sel;
+                bool isChild;
+                PowerPoint.ShapeRange range = SelectedShapes(owner, "shapesize.title", "msg.shape.nowindow", "msg.shape.noselection", out win, out sel, out isChild);
+                if (range == null) return;
+                var shapes = new ShapeSizeSelection(range);
+                bool accepted = false;
+                int skipped = 0;
+                try
+                {
+                    using (var dlg = new ShapeSizeForm(shapes, _settings, owner))
+                    {
+                        ShapeSizeForm form = dlg;
+                        dlg.SizeTyped += delegate
+                        {
+                            SizeEntry w, h;
+                            bool keep, lead;
+                            if (!form.TryGet(out w, out h, out keep, out lead)) return;
+                            shapes.Resize(w, h, keep, lead, StartUndoEntry);
+                            HostIdle.Soon();            // the shapes have changed: have the slide show it now
+                        };
+                        dlg.KeepClear = OnScreen(win, shapes.Extent());
+                        accepted = dlg.ShowDialog(owner) == DialogResult.OK;
+                        if (accepted)
+                        {
+                            SizeEntry w, h;
+                            bool keep, lead;
+                            if (dlg.TryGet(out w, out h, out keep, out lead)) skipped = shapes.Resize(w, h, keep, lead, StartUndoEntry);
+                            _settings.ShapeLockRatio = dlg.KeepRatio;
+                            _settings.Save();
+                        }
+                    }
+                }
+                finally
+                {
+                    if (!accepted && shapes.Changed)
+                    {
+                        // The preview started an undo step. Undoing it puts the shapes back and leaves no empty
+                        // step behind (a first Ctrl+Z that seems to do nothing); if that did not, put them back by hand.
+                        try { _app.CommandBars.ExecuteMso("Undo"); } catch { }
+                        if (!shapes.AsBefore()) shapes.Restore();
+                    }
+                }
+                if (skipped > 0) Info(owner, Strings.T("shapesize.skipped", skipped), "shapesize.title");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("shapesize.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private static readonly Dictionary<string, UnifyMode> UnifyButtons = new Dictionary<string, UnifyMode>
+        {
+            { "btnUnifyBoth", UnifyMode.Both }, { "btnUnifyWidthRatio", UnifyMode.WidthKeepRatio }, { "btnUnifyHeightRatio", UnifyMode.HeightKeepRatio },
+            { "btnUnifyWidth", UnifyMode.WidthOnly }, { "btnUnifyHeight", UnifyMode.HeightOnly },
+        };
+
+        /// <summary>Same Size: the selected shapes as large as the first one selected, as one undo step.</summary>
+        public void OnUnifySize(Office.IRibbonControl control)
+        {
+            UnifyMode mode;
+            if (!UnifyButtons.TryGetValue(control.Id, out mode)) return;
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.DocumentWindow win;
+                PowerPoint.Selection sel;
+                bool isChild;
+                PowerPoint.ShapeRange range = SelectedShapes(owner, "unify.title", "msg.shape.nowindow", "unify.selecttwo", out win, out sel, out isChild);
+                if (range == null) return;
+                var shapes = new ShapeSizeSelection(range);
+                if (shapes.Count < 2)
+                {
+                    Info(owner, Strings.T("unify.selecttwo"), "unify.title");
+                    return;
+                }
+                int skipped;
+                try { skipped = shapes.Unify(mode, StartUndoEntry); }
+                catch { shapes.Restore(); throw; }
+                if (skipped < 0) Info(owner, Strings.T("unify.noref"), "unify.title");
+                else if (skipped > 0) Info(owner, Strings.T("shapesize.skipped", skipped), "unify.title");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("unify.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 

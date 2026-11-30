@@ -74,11 +74,13 @@ namespace PptSelectionExport
             { "color.paleblue", new[] { "浅蓝", "Pale blue" } },
             { "color.more", new[] { "其他颜色…", "More colors…" } },
             { "grp.options", new[] { "选项", "Options" } },
-            { "dpi.label", new[] { "图片分辨率", "Image resolution" } },
+            { "dpi.label", new[] { "分辨率", "Resolution" } },
+            { "dpi.tip", new[] { "图片分辨率", "Image resolution" } },
             { "dpi.super", new[] {
                 "导出 PNG / JPG 时每英寸的像素数。数值越大越清晰、文件也越大：96 适合屏幕，300 适合论文和打印，600 适合精细线条图。对 PDF 和 SVG 没有影响（它们是矢量图）。",
                 "Pixels per inch for PNG / JPG export. Higher is sharper and bigger: 96 for screens, 300 for papers and print, 600 for fine line art. It does not affect PDF or SVG, which are vector formats." } },
-            { "openfolder.label", new[] { "完成后打开文件夹", "Show file when done" } },
+            { "openfolder.label", new[] { "打开文件夹", "Show file" } },
+            { "openfolder.tip", new[] { "完成后打开文件夹", "Show file when done" } },
             { "openfolder.super", new[] { "导出成功后在资源管理器中定位到导出的文件。", "Opens File Explorer with the exported file selected." } },
 
             // ---- ribbon: align
@@ -179,7 +181,7 @@ namespace PptSelectionExport
             { "cap.flat", new[] { "平", "Flat" } },
 
             // ---- ribbon: corner radius and font
-            { "grp.cornersfont", new[] { "圆角与字体", "Corners & Font" } },
+            { "grp.cornersfont", new[] { "形状与字体", "Shape & Font" } },
             { "corner.label", new[] { "圆角", "Corners" } },
             { "corner.tip", new[] { "圆角半径", "Corner radius" } },
             { "corner.super", new[] {
@@ -201,6 +203,42 @@ namespace PptSelectionExport
             { "corner.limited", new[] {
                 "所选矩形中最短的边只放得下 {1} 磅的圆角（不是 {0} 磅），所以都设成了 {1} 磅。",
                 "The shortest side in the selection only fits a radius of {1} pt (not {0} pt), so all of them now have {1} pt." } },
+            { "shapesize.label", new[] { "宽高", "Size" } },
+            { "shapesize.tip", new[] { "宽度和高度", "Width and Height" } },
+            { "shapesize.super", new[] {
+                "设置选中对象的宽度和高度（厘米），边输入边在幻灯片上预览，按“确定”保留，按“取消”或 Esc 还原。锁定比例时改一个，另一个按比例跟着变；也可以输入百分比（如 50%）按比例缩放。选了多个对象时，只有改过的那一项会用到全部对象上。左上角位置不变。↑ ↓ 键每次 0.1 厘米，按住 Shift 每次 1 厘米。",
+                "Sets the width and height of the selected objects, in centimetres, previewed on the slide as you type: OK keeps it, Cancel or Esc puts everything back. With the proportions locked, the other side follows; a percentage (such as 50%) scales by itself. With several objects selected, only the side you changed is applied to all of them. The top-left corner stays where it is. Up and Down step 0.1 cm, 1 cm with Shift." } },
+            { "shapesize.title", new[] { "宽高", "Width and height" } },
+            { "shapesize.width", new[] { "宽度（厘米）", "Width (cm)" } },
+            { "shapesize.height", new[] { "高度（厘米）", "Height (cm)" } },
+            { "shapesize.lock", new[] { "锁定比例（改一个，另一个跟着变）", "Lock the proportions (change one, the other follows)" } },
+            { "shapesize.current", new[] { "现在是 {0} × {1} 厘米", "Now {0} × {1} cm" } },
+            { "shapesize.current.many", new[] { "选中了 {0} 个对象，第一个是 {1} × {2} 厘米", "{0} objects selected; the first is {1} × {2} cm" } },
+            { "shapesize.hint", new[] { "左上角位置不变", "The top-left corner stays where it is" } },
+            { "shapesize.hint.many", new[] { "改过的那一项用到所有对象上，另一项各自不变", "The side you change goes to every object; the other stays as it is" } },
+            { "shapesize.hint.many.lock", new[] { "每个对象按各自的比例变化", "Each object keeps its own proportions" } },
+            { "shapesize.invalid", new[] { "请输入 0.01 到 1422 厘米之间的长度，或者百分比", "Enter a length from 0.01 to 1422 cm, or a percentage" } },
+            { "shapesize.note", new[] { "也可以输入 50%、85 毫米、36 磅；↑ ↓ 键每次 0.1 厘米", "Also 50%, 85 mm or 36 pt; Up and Down step 0.1 cm" } },
+            { "shapesize.skipped", new[] {
+                "有 {0} 个对象没有改：它们是直线，宽度或高度为 0，没法按比例换算。",
+                "{0} objects were left as they were: they are straight lines, whose width or height is 0, so they cannot be scaled by their proportions." } },
+            { "unify.label", new[] { "统一", "Same" } },
+            { "unify.tip", new[] { "统一大小", "Same Size" } },
+            { "unify.super", new[] {
+                "让选中的对象和第一个选中的一样大：先单击作参照的那个，再按住 Shift 单击其他的。可以宽和高都相同（比例会变），也可以只让宽度或高度相同并保持各自的比例，或者只改宽度、只改高度。左上角位置不变，一次 Ctrl+Z 撤销。",
+                "Makes the selected objects as large as the first one: click the one to match, then Shift-click the others. Choose the same width and height (proportions may change), the same width or height keeping each object's proportions, or only the width or only the height. The top-left corners stay where they are; one Ctrl+Z undoes it." } },
+            { "unify.both", new[] { "宽和高都相同", "Same Width and Height" } },
+            { "unify.widthratio", new[] { "宽度相同，保持比例", "Same Width, Keep Proportions" } },
+            { "unify.heightratio", new[] { "高度相同，保持比例", "Same Height, Keep Proportions" } },
+            { "unify.width", new[] { "只改宽度", "Same Width Only" } },
+            { "unify.height", new[] { "只改高度", "Same Height Only" } },
+            { "unify.title", new[] { "统一大小", "Same size" } },
+            { "unify.selecttwo", new[] {
+                "请先单击作参照的对象，再按住 Shift 单击要统一大小的其他对象。",
+                "Click the object to match first, then Shift-click the other objects." } },
+            { "unify.noref", new[] {
+                "第一个选中的对象宽度或高度为 0（比如一条直线），没法以它为准。请先单击别的对象作参照。",
+                "The first object selected has no width or no height (a straight line, say), so it cannot be matched. Click another object first." } },
             { "font.label", new[] { "字体", "Font" } },
             { "font.super", new[] {
                 "按名称搜索字体，单击即可用到选中的文字上；中文名、英文名都能搜，比如“雅黑”或“YaHei”。每个字体名都用它自己的字形显示，最近用过的排在最前面。\n\n和 PowerPoint 的字体框一样：选中文字体时，中文和英文一起改；选英文字体时只改英文和数字，中文保持原来的字体。所以通常先选中文字体，再选英文字体。",

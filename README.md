@@ -10,7 +10,7 @@ It also has one-click **align and distribute** buttons (which can align to a cho
 leave connectors glued to their shapes), **rotate / flip**, **stacking order** and **boolean**
 (merge shapes) buttons,
 a **Style** group for the fill colour, outline colour, weight, dashes and cap type of the selected shapes,
-**Match Corners** for rounded rectangles of different sizes, font and font size controls,
+**Match Corners** for rounded rectangles of different sizes, width and height and Same Size, font and font size controls,
 **Matrix Layout**, which arranges the selected objects in rows and columns, and **Matrix Cut**,
 which cuts one picture into rows and columns of pieces,
 **Slide Size** in centimetres (what is on the slides is scaled to fit),
@@ -83,7 +83,7 @@ Uninstalling removes only the add-in's own files, never anything else in that lo
    (white to the pure colour from left to right, darker towards the bottom), or type a hex
    or RGB value; below are common colours and the ones you used recently (double-click one to take it).
 3. Click **Export PDF**, **Export SVG** or **Export Image** and choose where to save.
-   *Export Image* lets you pick PNG or JPG in the save dialog; **Image resolution** sets its DPI.
+   *Export Image* lets you pick PNG or JPG in the save dialog; **Resolution** sets its DPI.
 
 ![The colour picker](docs/picker.png)
 
@@ -159,12 +159,18 @@ recently; *More Colors…* opens that picker, where you can also type a hex or R
   notes page) and takes a moment for very large files. Nothing else about the shapes changes,
   their text included.
 
-### Corners and Font
+### Shape and Font
 
-![The Style and Corners & Font groups](docs/corners-font.png)
+![The Style and Shape & Font groups](docs/corners-font.png)
 
 - **Corners**: select rounded rectangles and pick a radius in points by its preview, or choose **Custom Radius…** to type one. Rectangles of different sizes get corners of the same size; the radius can be at most half the shortest side in the selection. When only plain rectangles are selected, they become rounded rectangles.
 - **Match**: click the rounded rectangle whose corners you like, Shift-click the other rounded rectangles, then click Match. Wide, narrow and rotated rectangles all get the same radius in points; after stretching one, click again.
+- **Size** opens a small window for the width and height of the selected objects, in centimetres, previewed on the slide as you type: Enter keeps it, Esc puts everything back.
+  With **Lock the proportions** on, the other side follows; a percentage such as 50% scales by itself, and 85 mm or 36 pt work too.
+  With several objects selected, only the side you change goes to all of them (with the proportions locked, each object keeps its own). Up and Down step 0.1 cm, 1 cm with Shift.
+- **Same**: click the object to match, Shift-click the others, and choose from the menu: **Same Width and Height** (proportions may change), **Same Width, Keep Proportions**,
+  **Same Height, Keep Proportions**, **Same Width Only** or **Same Height Only**. A straight line, whose width or height is 0, stays as it is when it cannot be scaled by its proportions.
+- Size and Same keep each object's top-left corner where it is (as PowerPoint's own size boxes do; a rotated object is measured by its unrotated frame), as one undo step.
 - **Font** opens a searchable list of the installed fonts, each name shown in its own typeface, the ones used lately first. Search by the Chinese or English name; click a font or press Enter to apply it, press Esc or click elsewhere to close the list.
   As in PowerPoint's own font box, a Chinese font changes all of the text, while a Latin font changes only the letters and digits and leaves Chinese characters in their font: choose the Chinese font first, then the Latin one.
   **More Font Settings…** at the bottom opens PowerPoint's Font window (separate Latin and Asian fonts).
@@ -329,6 +335,7 @@ Add `align` to skip the export tests.
 | `src/StyleTools.cs` | Fill colour, outline colour, weight and dashes |
 | `src/LineCaps.cs` | Cap type (set through a temporary copy of the presentation) |
 | `src/CornerTools.cs` | Match corners and set a radius in points (plain rectangles on their own become rounded ones) |
+| `src/ShapeSizeTools.cs`, `src/ShapeSizeDialog.cs` | Same Size in five ways; the Width and Height window (previewed while typing, put back on Cancel) |
 | `src/TextFontTools.cs`, `src/TextSizeTools.cs`, `src/FontCatalog.cs` | Font and size: Chinese and Latin fonts handled as PowerPoint's font box does; the installed fonts |
 | `src/RibbonPopup.cs`, `src/TypefacePicker.cs`, `src/ButtonHighlight.cs` | The font list that drops down from its ribbon button, looking and closing like the ribbon's own lists (pressed button, PowerPoint keeps its active look, a click elsewhere only closes it) |
 | `src/MatrixTools.cs`, `src/MatrixDialog.cs` | Matrix Layout and Matrix Cut; the window they share |
@@ -338,7 +345,7 @@ Add `align` to skip the export tests.
 | `src/Strings.cs` | All interface text, Chinese and English |
 | `src/Icons.cs`, `src/Settings.cs` | Ribbon icons drawn in code; remembered settings |
 | `installer/Setup.cs` | The exe installer / uninstaller |
-| `tests/TestHarness.cs`, `tests/PictureTests.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
+| `tests/TestHarness.cs`, `tests/PictureTests.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/ShapeSizeTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
 
 ### How it works
 

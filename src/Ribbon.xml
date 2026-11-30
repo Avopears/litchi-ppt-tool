@@ -32,8 +32,9 @@
           </splitButton>
         </group>
         <group id="grpOptions" label="{{grp.options}}">
-          <dropDown id="ddDpi" label="{{dpi.label}}" sizeString="0000 DPI" getSelectedItemIndex="GetDpiIndex" onAction="OnDpiChanged"
-                    screentip="{{dpi.label}}" supertip="{{dpi.super}}">
+          <!-- short labels and a box just wide enough for "600 DPI": the group was wider than its two rows need -->
+          <dropDown id="ddDpi" label="{{dpi.label}}" sizeString="600 DPI" getSelectedItemIndex="GetDpiIndex" onAction="OnDpiChanged"
+                    screentip="{{dpi.tip}}" supertip="{{dpi.super}}">
             <item id="dpi96" label="96 DPI" />
             <item id="dpi150" label="150 DPI" />
             <item id="dpi200" label="200 DPI" />
@@ -41,7 +42,7 @@
             <item id="dpi600" label="600 DPI" />
           </dropDown>
           <checkBox id="chkOpenFolder" label="{{openfolder.label}}" getPressed="GetPressed" onAction="OnOption"
-                    screentip="{{openfolder.label}}" supertip="{{openfolder.super}}" />
+                    screentip="{{openfolder.tip}}" supertip="{{openfolder.super}}" />
         </group>
         <!-- three rows of icon-only buttons: a 3 x 3 grid -->
         <group id="grpAlign" label="{{grp.align}}" getImage="GetImage">
@@ -154,28 +155,38 @@
         </group>
         <!-- corner radius in points for rectangles of any size; typeface and size of the selected text -->
         <group id="grpCornersFont" label="{{grp.cornersfont}}" getImage="GetImage">
-          <box id="boxCornerActions" boxStyle="horizontal">
-            <gallery id="galCornerRadius" label="{{corner.label}}" getImage="GetImage" columns="1" itemWidth="66" itemHeight="18"
-                     showItemLabel="true" getItemCount="GetRadiusCount" getItemID="GetRadiusId" getItemImage="GetRadiusImage"
-                     getItemLabel="GetRadiusLabel" onAction="OnRadiusPicked"
-                     screentip="{{corner.tip}}" supertip="{{corner.super}}">
-              <button id="btnRadiusMore" label="{{corner.more}}" onAction="OnCorners" />
-            </gallery>
-            <button id="btnMatchCorners" label="{{corner.match.label}}" getImage="GetImage" onAction="OnCorners"
-                    screentip="{{corner.match.tip}}" supertip="{{corner.match.super}}" />
-          </box>
-          <box id="boxFontActions" boxStyle="horizontal">
-            <!-- a drop-down menu so that Office draws its arrow; opening it shows the add-in's own searchable list instead -->
-            <dynamicMenu id="mnuFont" label="{{font.label}}" getImage="GetImage" getContent="GetFontMenu" invalidateContentOnDrop="true"
-                         screentip="{{font.label}}" supertip="{{font.super}}" />
-            <!-- four columns: Office sizes the cells from the numbers and keeps a minimum width that three columns leave partly empty -->
-            <gallery id="galFontSize" label="{{fontsize.label}}" getImage="GetImage" columns="4"
-                     showItemImage="false" showItemLabel="true" getItemCount="GetFontSizeCount" getItemID="GetFontSizeId"
-                     getItemLabel="GetFontSizeLabel" onAction="OnFontSizePicked"
-                     screentip="{{fontsize.label}}" supertip="{{fontsize.super}}">
-              <button id="btnFontSizeMore" label="{{fontsize.more}}" onAction="OnFontSizeMore" />
-            </gallery>
-          </box>
+          <!-- six small controls, three to a column: corners, size, font, then match, same size, font size.
+               Columns line up on their own; rows of boxes did not, as each row's second control follows the
+               width of its first one (Size has no arrow, so Same sat further left than Match and Font Size). -->
+          <gallery id="galCornerRadius" label="{{corner.label}}" getImage="GetImage" columns="1" itemWidth="66" itemHeight="18"
+                   showItemLabel="true" getItemCount="GetRadiusCount" getItemID="GetRadiusId" getItemImage="GetRadiusImage"
+                   getItemLabel="GetRadiusLabel" onAction="OnRadiusPicked"
+                   screentip="{{corner.tip}}" supertip="{{corner.super}}">
+            <button id="btnRadiusMore" label="{{corner.more}}" onAction="OnCorners" />
+          </gallery>
+          <button id="btnShapeSize" label="{{shapesize.label}}" getImage="GetImage" onAction="OnShapeSize"
+                  screentip="{{shapesize.tip}}" supertip="{{shapesize.super}}" />
+          <!-- a drop-down menu so that Office draws its arrow; opening it shows the add-in's own searchable list instead -->
+          <dynamicMenu id="mnuFont" label="{{font.label}}" getImage="GetImage" getContent="GetFontMenu" invalidateContentOnDrop="true"
+                       screentip="{{font.label}}" supertip="{{font.super}}" />
+          <button id="btnMatchCorners" label="{{corner.match.label}}" getImage="GetImage" onAction="OnCorners"
+                  screentip="{{corner.match.tip}}" supertip="{{corner.match.super}}" />
+          <menu id="mnuUnifySize" label="{{unify.label}}" getImage="GetImage" itemSize="normal"
+                screentip="{{unify.tip}}" supertip="{{unify.super}}">
+            <button id="btnUnifyBoth" label="{{unify.both}}" getImage="GetImage" onAction="OnUnifySize" />
+            <button id="btnUnifyWidthRatio" label="{{unify.widthratio}}" getImage="GetImage" onAction="OnUnifySize" />
+            <button id="btnUnifyHeightRatio" label="{{unify.heightratio}}" getImage="GetImage" onAction="OnUnifySize" />
+            <menuSeparator id="sepUnify" />
+            <button id="btnUnifyWidth" label="{{unify.width}}" getImage="GetImage" onAction="OnUnifySize" />
+            <button id="btnUnifyHeight" label="{{unify.height}}" getImage="GetImage" onAction="OnUnifySize" />
+          </menu>
+          <!-- four columns: Office sizes the cells from the numbers and keeps a minimum width that three columns leave partly empty -->
+          <gallery id="galFontSize" label="{{fontsize.label}}" getImage="GetImage" columns="4"
+                   showItemImage="false" showItemLabel="true" getItemCount="GetFontSizeCount" getItemID="GetFontSizeId"
+                   getItemLabel="GetFontSizeLabel" onAction="OnFontSizePicked"
+                   screentip="{{fontsize.label}}" supertip="{{fontsize.super}}">
+            <button id="btnFontSizeMore" label="{{fontsize.more}}" onAction="OnFontSizeMore" />
+          </gallery>
         </group>
         <!-- rows and columns: lay the selected shapes out as a matrix, or cut one into a matrix of pieces -->
         <group id="grpMatrix" label="{{grp.matrix}}" getImage="GetImage">

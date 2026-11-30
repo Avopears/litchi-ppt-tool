@@ -36,6 +36,8 @@ namespace PptSelectionExport
         public bool SlimToJpeg = true;
         /// <summary>"Slide size": whether typing a width changes the height along with it.</summary>
         public bool SizeLockRatio = false;
+        /// <summary>"Width and Height": whether the other side follows, keeping each shape's proportions.</summary>
+        public bool ShapeLockRatio = true;
         /// <summary>"Matrix layout": the gaps between columns and rows in centimetres, and whether the shapes go in by position.</summary>
         public double MatrixGapX = 0.5, MatrixGapY = 0.5;
         public bool MatrixByPosition = false;
@@ -105,6 +107,7 @@ namespace PptSelectionExport
                     if (slimQuality >= 30 && slimQuality <= 100) s.SlimQuality = slimQuality;
                     s.SlimToJpeg = Convert.ToInt32(k.GetValue("SlimToJpeg", 1), CultureInfo.InvariantCulture) != 0;
                     s.SizeLockRatio = Convert.ToInt32(k.GetValue("SizeLockRatio", 0), CultureInfo.InvariantCulture) != 0;
+                    s.ShapeLockRatio = Convert.ToInt32(k.GetValue("ShapeLockRatio", 1), CultureInfo.InvariantCulture) != 0;
                     double gap;
                     if (double.TryParse(Convert.ToString(k.GetValue("MatrixGapX", "0.5"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out gap) && gap >= -10 && gap <= 50) s.MatrixGapX = gap;
                     if (double.TryParse(Convert.ToString(k.GetValue("MatrixGapY", "0.5"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out gap) && gap >= -10 && gap <= 50) s.MatrixGapY = gap;
@@ -149,6 +152,7 @@ namespace PptSelectionExport
                     k.SetValue("SlimQuality", SlimQuality, RegistryValueKind.DWord);
                     k.SetValue("SlimToJpeg", SlimToJpeg ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("SizeLockRatio", SizeLockRatio ? 1 : 0, RegistryValueKind.DWord);
+                    k.SetValue("ShapeLockRatio", ShapeLockRatio ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("MatrixGapX", MatrixGapX.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                     k.SetValue("MatrixGapY", MatrixGapY.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                     k.SetValue("MatrixByPosition", MatrixByPosition ? 1 : 0, RegistryValueKind.DWord);

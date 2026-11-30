@@ -137,8 +137,8 @@ namespace PptSelectionExport
                     if (args.Length > 2 && args[2] == "slim") SlimTests.Run(app);       // "align slim": only the slimming tests
                     else if (args.Length > 2 && args[2] == "size") ResizeTests.Run(app);        // "align size": only the slide size tests
                     else if (args.Length > 2 && args[2] == "matrix") MatrixTests.Run(app);      // "align matrix": only matrix layout and cut
-                    else if (args.Length > 2 && args[2] == "corner") { CornerTests.Run(app); TextSizeTests.Run(app); TextFontTests.Run(app); }
-                    else { AlignTests.Run(app); ShapeToolsTests.Run(app); StyleTests.Run(app); CornerTests.Run(app); TextSizeTests.Run(app); TextFontTests.Run(app); CapTests.Run(app); MatrixTests.Run(app); ResizeTests.Run(app); SlimTests.Run(app); }
+                    else if (args.Length > 2 && args[2] == "corner") { CornerTests.Run(app); ShapeSizeTests.Run(app); TextSizeTests.Run(app); TextFontTests.Run(app); }
+                    else { AlignTests.Run(app); ShapeToolsTests.Run(app); StyleTests.Run(app); CornerTests.Run(app); ShapeSizeTests.Run(app); TextSizeTests.Run(app); TextFontTests.Run(app); CapTests.Run(app); MatrixTests.Run(app); ResizeTests.Run(app); SlimTests.Run(app); }
                 }
                 finally { if (app.Presentations.Count == 0) app.Quit(); }
                 return;
@@ -245,6 +245,7 @@ namespace PptSelectionExport
                 ShapeToolsTests.Run(app);
                 StyleTests.Run(app);
                 CornerTests.Run(app);
+                ShapeSizeTests.Run(app);
                 TextSizeTests.Run(app);
                 TextFontTests.Run(app);
                 CapTests.Run(app);

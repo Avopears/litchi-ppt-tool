@@ -6,6 +6,9 @@ using System.Windows.Forms;
 
 namespace PptSelectionExport
 {
+    /// <summary>The glyphs of the size commands.</summary>
+    internal enum SizeIcon { Resize, Same, Width, WidthRatio, Height, HeightRatio }
+
     /// <summary>Ribbon icons, drawn in code so the add-in is a single DLL.</summary>
     internal static class Icons
     {
@@ -579,6 +582,62 @@ namespace PptSelectionExport
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 3; c++) cells[r * 3 + c] = R(c * 6, r * 6, 4, 4);
             return Glyph(logical, cells);
+        }
+
+        /// <summary>
+        /// Glyphs of the size commands: a frame with a dimension line above it (width) and/or beside it
+        /// (height); a smaller copy in its corner for "keep the proportions"; two equal frames for
+        /// "same size".
+        /// </summary>
+        public static Bitmap SizeGlyph(SizeIcon icon, int logical)
+        {
+            int px = (int)Math.Round(logical * Scale);
+            float u = px / 16f;
+            var bmp = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (var red = new SolidBrush(AlignRed))
+            using (var light = new SolidBrush(Color.FromArgb(80, AlignRed)))
+            {
+                g.SmoothingMode = SmoothingMode.None;
+                Action<float, float> across = (x0, x1) =>
+                {
+                    FillUnits(g, red, R(x0, 0, 1, 4), u);
+                    FillUnits(g, red, R(x1 - 1, 0, 1, 4), u);
+                    FillUnits(g, red, R(x0, 1.5f, x1 - x0, 1), u);
+                };
+                Action<float, float> down = (y0, y1) =>
+                {
+                    FillUnits(g, red, R(0, y0, 4, 1), u);
+                    FillUnits(g, red, R(0, y1 - 1, 4, 1), u);
+                    FillUnits(g, red, R(1.5f, y0, 1, y1 - y0), u);
+                };
+                switch (icon)
+                {
+                    case SizeIcon.Resize:
+                        OutlineUnits(g, red, R(5, 5, 11, 11), u);
+                        across(5, 16);
+                        down(5, 16);
+                        break;
+                    case SizeIcon.Same:
+                        FillUnits(g, light, R(0, 3, 7, 10), u);
+                        OutlineUnits(g, red, R(0, 3, 7, 10), u);
+                        OutlineUnits(g, red, R(9, 3, 7, 10), u);
+                        break;
+                    case SizeIcon.Width:
+                    case SizeIcon.WidthRatio:
+                        if (icon == SizeIcon.WidthRatio) FillUnits(g, light, R(1, 6, 7, 5), u);
+                        OutlineUnits(g, red, R(1, 6, 14, 10), u);
+                        across(1, 15);
+                        break;
+                    case SizeIcon.Height:
+                    case SizeIcon.HeightRatio:
+                        if (icon == SizeIcon.HeightRatio) FillUnits(g, light, R(6, 1, 5, 7), u);
+                        OutlineUnits(g, red, R(6, 1, 10, 14), u);
+                        down(1, 15);
+                        break;
+                }
+            }
+            return bmp;
         }
 
         /// <summary>Glyph of "matrix cut": one square with a dashed cut across and one down.</summary>

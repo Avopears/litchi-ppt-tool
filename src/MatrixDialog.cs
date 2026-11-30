@@ -85,6 +85,38 @@ namespace PptSelectionExport
             }
             Location = new Point(Math.Max(area.Left, Math.Min(center.X - Width / 2, area.Right - Width)),
                                  Math.Max(area.Top, Math.Min(center.Y - Height / 2, area.Bottom - Height)));
+            if (!KeepClear.IsEmpty) MoveBeside(KeepClear);
+        }
+
+        /// <summary>
+        /// The part of the screen the shapes being changed take up, for a window that shows its changes
+        /// on the slide: it opens beside them rather than in the middle of its owner, covering them.
+        /// </summary>
+        public Rectangle KeepClear;
+
+        private void MoveBeside(Rectangle keep)
+        {
+            Rectangle work = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2)).WorkingArea;
+            Rectangle inside = OwnerBounds();
+            inside.Intersect(work);
+            int gap = Look.S(36);
+            foreach (Rectangle area in new[] { inside, work })
+            {
+                if (area.Width < Width || area.Height < Height) continue;
+                int x = Math.Max(area.Left, Math.Min(keep.Left, area.Right - Width));
+                int y = Math.Max(area.Top, Math.Min(keep.Top, area.Bottom - Height));
+                Point[] spots =
+                {
+                    new Point(keep.Right + gap, y), new Point(keep.Left - gap - Width, y),
+                    new Point(x, keep.Bottom + gap), new Point(x, keep.Top - gap - Height)
+                };
+                foreach (Point spot in spots)
+                {
+                    if (!area.Contains(new Rectangle(spot, Size))) continue;
+                    Location = spot;
+                    return;
+                }
+            }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -466,16 +498,9 @@ namespace PptSelectionExport
             PlaceBarButtons(_cancel, _ok, _buttonFont);
         }
 
-        /// <summary>
-        /// Layout: the part of the screen the laid-out shapes take up. The window opens beside it
-        /// rather than in the middle of its owner, where it would cover what it is arranging.
-        /// </summary>
-        public Rectangle KeepClear;
-
         protected override void OnLoad(EventArgs e)
         {
-            base.OnLoad(e);
-            if (!KeepClear.IsEmpty) MoveBeside(KeepClear);
+            base.OnLoad(e);                     // beside KeepClear, the laid-out shapes, when it is set
             ActiveControl = _columns.Box;
             _columns.Box.SelectAll();
         }
@@ -499,31 +524,6 @@ namespace PptSelectionExport
         }
 
         /// <summary>To the right of the area, else to its left, below it or above it: the first place with room, inside the owner if possible.</summary>
-        private void MoveBeside(Rectangle keep)
-        {
-            Rectangle work = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2)).WorkingArea;
-            Rectangle inside = OwnerBounds();
-            inside.Intersect(work);
-            int gap = Look.S(36);
-            foreach (Rectangle area in new[] { inside, work })
-            {
-                if (area.Width < Width || area.Height < Height) continue;
-                int x = Math.Max(area.Left, Math.Min(keep.Left, area.Right - Width));
-                int y = Math.Max(area.Top, Math.Min(keep.Top, area.Bottom - Height));
-                Point[] spots =
-                {
-                    new Point(keep.Right + gap, y), new Point(keep.Left - gap - Width, y),
-                    new Point(x, keep.Bottom + gap), new Point(x, keep.Top - gap - Height)
-                };
-                foreach (Point spot in spots)
-                {
-                    if (!area.Contains(new Rectangle(spot, Size))) continue;
-                    Location = spot;
-                    return;
-                }
-            }
-        }
-
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (DialogKeys.Handle(this, e, _cancel)) return;

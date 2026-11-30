@@ -7,7 +7,7 @@
 范围是刚好包住它们的最小矩形，背景可以选透明或任意纯色。
 另外还有一键**对齐和分布**（可以以某个对象为参照，连接线不会被拉断）、**旋转 / 翻转**、**层次**（置于顶层 / 底层、上移 / 下移一层）和**布尔运算**按钮，
 直接改选中形状**填充颜色、轮廓颜色、粗细、虚线和线端类型**的“样式”分组，
-给不同大小的矩形**匹配圆角**、设置文字字体和字号，
+给不同大小的矩形**匹配圆角**、按厘米设置**宽高**、让多个对象**统一大小**、设置文字字体和字号，
 把选中的对象排成几行几列的**矩阵布局**、把一张图切成几行几列小块的**矩阵裁剪**，
 按厘米**设置幻灯片尺寸**（已有内容自动等比缩放），
 以及把图片压小、另存一份更小文件的 **PPT 瘦身**。
@@ -73,7 +73,7 @@
    或直接输入十六进制 / RGB 数值；
    下方有常用颜色和最近用过的颜色，双击色块直接确定。
 3. 点 **导出 PDF**、**导出 SVG** 或 **导出图片**，选择保存位置。
-   “导出图片”在保存对话框里选 PNG 或 JPG，清晰度由 **图片分辨率** 决定。
+   “导出图片”在保存对话框里选 PNG 或 JPG，清晰度由 **分辨率** 决定。
 
 ![取色窗口](docs/picker.png)
 
@@ -140,12 +140,18 @@
   插件是先临时存一份演示文稿的副本、在副本里改好，再把格式套用回来。所以它只能用于普通幻灯片上的对象
   （母版、版式、备注页里的不行），文件特别大时要等一下；形状的其他格式和里面的文字都不会变。
 
-### 圆角与字体
+### 形状与字体
 
-![“样式”和“圆角与字体”两组](docs/corners-font.png)
+![“样式”和“形状与字体”两组](docs/corners-font.png)
 
 - **圆角**：选中圆角矩形，在下拉列表里按预览选一个半径（磅），或点**其他半径…**输入数值。大小不同的矩形会得到一样大的圆角；半径最大是所选矩形最短边的一半。只选了普通矩形时，会把它们变成圆角矩形。
 - **匹配**：先单击圆角合适的那个矩形，再按住 Shift 单击其他圆角矩形，点“匹配”。宽的、窄的、旋转过的矩形都换成同样的实际半径；拉伸某个矩形后再点一次即可。
+- **宽高**：打开一个小窗口，输入选中对象的宽度和高度（厘米），边输入边在幻灯片上预览，回车确定，Esc 还原。
+  勾选“锁定比例”时改一个、另一个按比例跟着变；也可以输入 50% 按比例缩放，或者输入 85 毫米、36 磅。
+  选了多个对象时，只有改过的那一项会用到全部对象上（锁定比例时每个对象按各自的比例变）。↑ ↓ 键每次 0.1 厘米，按住 Shift 每次 1 厘米。
+- **统一**：先单击作参照的对象，再按住 Shift 单击其他对象，在下拉菜单里选一种：**宽和高都相同**（比例会变）、**宽度相同，保持比例**、
+  **高度相同，保持比例**、**只改宽度**、**只改高度**。直线这种宽或高为 0 的对象，没法按比例换算时保持不变。
+- 宽高和统一都保持每个对象的左上角不动（和 PowerPoint 自己的尺寸框一样，旋转过的对象按未旋转时的框计算），一次 Ctrl+Z 撤销。
 - **字体**：打开一个可以搜索的字体列表，每个字体名都用它自己的字形显示，最近用过的排在最前面。中文名、英文名都能搜（比如“雅黑”或“YaHei”），单击或按 Enter 应用，Esc 或点别处关闭。
   和 PowerPoint 的字体框一样，选中文字体时中文和英文一起改，选英文字体时只改英文和数字，所以通常先选中文字体、再选英文字体。
   列表底部的**更多字体设置…**打开 PowerPoint 的“字体”窗口（可以分别设置中英文字体）。
@@ -270,6 +276,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\run.ps1
 | `src/StyleTools.cs` | 填充颜色、轮廓颜色、粗细和虚线 |
 | `src/LineCaps.cs` | 线端类型（通过演示文稿的临时副本设置） |
 | `src/CornerTools.cs` | 匹配圆角和按磅设置半径（只选了普通矩形时把它们变成圆角矩形） |
+| `src/ShapeSizeTools.cs`、`src/ShapeSizeDialog.cs` | 统一大小的五种方式；宽高窗口（边输入边预览，取消时还原） |
 | `src/TextFontTools.cs`、`src/TextSizeTools.cs`、`src/FontCatalog.cs` | 字体和字号：和 PowerPoint 字体框一样区分中文字体和英文字体；读取本机字体 |
 | `src/RibbonPopup.cs`、`src/TypefacePicker.cs`、`src/ButtonHighlight.cs` | 从功能区按钮下拉出来的字体列表：外观和开关方式与功能区自带的下拉一致（按钮显示按下、PowerPoint 保持当前窗口的样子、点别处只关列表） |
 | `src/MatrixTools.cs`、`src/MatrixDialog.cs` | 矩阵布局和矩阵裁剪；两者共用的窗口 |
@@ -279,7 +286,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\run.ps1
 | `src/Strings.cs` | 全部界面文字（中文和英文） |
 | `src/Icons.cs`、`src/Settings.cs` | 用代码画的图标、记住的设置 |
 | `installer/Setup.cs` | exe 安装 / 卸载程序 |
-| `tests/TestHarness.cs`、`tests/PictureTests.cs`、`tests/AlignTests.cs`、`tests/ShapeToolsTests.cs`、`tests/StyleTests.cs`、`tests/CornerTests.cs`、`tests/TextSizeTests.cs`、`tests/TextFontTests.cs`、`tests/CapTests.cs`、`tests/MatrixTests.cs`、`tests/ResizeTests.cs`、`tests/SlimTests.cs` | 直接驱动 PowerPoint 的测试 |
+| `tests/TestHarness.cs`、`tests/PictureTests.cs`、`tests/AlignTests.cs`、`tests/ShapeToolsTests.cs`、`tests/StyleTests.cs`、`tests/CornerTests.cs`、`tests/ShapeSizeTests.cs`、`tests/TextSizeTests.cs`、`tests/TextFontTests.cs`、`tests/CapTests.cs`、`tests/MatrixTests.cs`、`tests/ResizeTests.cs`、`tests/SlimTests.cs` | 直接驱动 PowerPoint 的测试 |
 
 ### 实现原理
 
