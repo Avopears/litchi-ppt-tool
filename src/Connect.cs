@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("PptSelectionExport")]
-[assembly: AssemblyVersion("1.9.6.0")]
-[assembly: AssemblyFileVersion("1.9.6.0")]
+[assembly: AssemblyVersion("1.9.7.0")]
+[assembly: AssemblyFileVersion("1.9.7.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -274,7 +274,7 @@ namespace PptSelectionExport
                             Exporter.ExportPdf(_app, pres, slide, range, isChild, path, bg);
                             break;
                         case Kind.Svg:
-                            Exporter.ExportSvg(range, path, bg);
+                            Exporter.ExportSvg(_app, pres, slide, range, isChild, path, bg);
                             break;
                         default:
                             string ext = Path.GetExtension(path).ToLowerInvariant();

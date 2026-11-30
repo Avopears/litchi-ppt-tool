@@ -25,6 +25,9 @@
   线条粗细、箭头、阴影都算在内，边框不会被切掉一半。
 - **只导出选中的对象。** 没选中的对象、幻灯片背景、母版上的图案都不会出现。
 - **PDF 和 SVG 是矢量图。** 文字还是文字（PDF 内嵌字体），形状还是形状。
+- **SVG 和 PDF 里的图片是原图。** 电镜照片、显微图这类大图保留全部像素：JPG 原样放入，
+  TIF、BMP 等无损压缩放入，灰度图仍是灰度。PowerPoint 自己导出时，SVG 里只留一张屏幕大小的 JPEG，
+  PDF 里压成约 200 ppi 的 JPEG。
 - **PNG / JPG 可选 96 – 600 DPI**，并把 DPI 写进文件，插入到别的软件里物理尺寸是对的。
 - **背景透明或纯色**，所有格式都支持（JPG 不支持透明，选了透明时用白色）。
 - **不动你的文档。** 不修改演示文稿，不影响撤销记录和剪贴板。
@@ -35,7 +38,7 @@
 不需要管理员权限。
 
 1. 打开 **[最新版 Release](https://github.com/Avopears/litchi-ppt-tool/releases/latest)**，在 *Assets* 里下载安装程序。
-   文件名带版本号，例如 `Litchi-Setup-1.9.6.exe`。
+   文件名带版本号，例如 `Litchi-Setup-1.9.7.exe`。
 2. 关闭 PowerPoint，运行安装程序。安装位置可以用默认的，也可以自己选文件夹。
 3. 打开 PowerPoint，插件的选项卡叫 **Litchi**，就在“视图”后面。
 
@@ -224,7 +227,10 @@
 - 导出 PDF 需要在普通视图里选中幻灯片上的对象；母版、版式、备注页里的对象可以导出 SVG 或图片。
 - 阴影、发光等效果在 PDF 里是位图，这是 PowerPoint 自身的行为。
 - SVG 里的文字仍是文字，按字体名引用字体；别的电脑没有这个字体时会被替换。对外观要求严格时请用 PDF。
-- 导出 PDF 时插件会先存一份演示文稿的临时副本，所以特别大的文件（几百 MB）要多等一会儿。
+- 调过颜色、亮度、透明度或加了艺术效果的图片，原图里没有这些效果，所以 SVG 和 PDF 里仍用 PowerPoint 生成的那张
+  （SVG 里大约是屏幕大小，PDF 里约 200 ppi）。要清晰就用高 DPI 的 PNG。
+- 原图放进文件，文件会变大：例如一张 6000×4000 的照片，PDF 从 100 KB 左右变成原图 JPG 的大小。
+- 导出 PDF、导出含图片的 SVG 时插件会先存一份演示文稿的临时副本，所以特别大的文件（几百 MB）要多等一会儿。
 - 选中内容超过 56 英寸（PowerPoint 幻灯片的最大尺寸）时，PDF 会被裁到这个范围。
 
 已在 Windows 11 上的 Microsoft 365（64 位、中文界面、版本 16.0.20625）测试过。
@@ -257,6 +263,8 @@ powershell -ExecutionPolicy Bypass -File .\tests\run.ps1
 | `src/Exporter.cs` | SVG、PNG/JPG、PDF 三条导出流程 |
 | `src/PdfCropper.cs` | 把 PowerPoint 生成的整页 PDF 精确裁到选区（PDF 增量更新） |
 | `src/SvgTools.cs` | 读取选区范围、给 SVG 加背景 |
+| `src/PictureSources.cs` | 从临时副本里取出图片原图，核对后放进 SVG |
+| `src/PdfPictures.cs` | 找出 PDF 里每张图属于哪个图片，换成原图（PDF 增量更新） |
 | `src/Aligner.cs` | 对齐和分布 |
 | `src/ShapeTools.cs` | 旋转、翻转、层次和布尔运算 |
 | `src/StyleTools.cs` | 填充颜色、轮廓颜色、粗细和虚线 |
@@ -271,12 +279,24 @@ powershell -ExecutionPolicy Bypass -File .\tests\run.ps1
 | `src/Strings.cs` | 全部界面文字（中文和英文） |
 | `src/Icons.cs`、`src/Settings.cs` | 用代码画的图标、记住的设置 |
 | `installer/Setup.cs` | exe 安装 / 卸载程序 |
-| `tests/TestHarness.cs`、`tests/AlignTests.cs`、`tests/ShapeToolsTests.cs`、`tests/StyleTests.cs`、`tests/CornerTests.cs`、`tests/TextSizeTests.cs`、`tests/TextFontTests.cs`、`tests/CapTests.cs`、`tests/MatrixTests.cs`、`tests/ResizeTests.cs`、`tests/SlimTests.cs` | 直接驱动 PowerPoint 的测试 |
+| `tests/TestHarness.cs`、`tests/PictureTests.cs`、`tests/AlignTests.cs`、`tests/ShapeToolsTests.cs`、`tests/StyleTests.cs`、`tests/CornerTests.cs`、`tests/TextSizeTests.cs`、`tests/TextFontTests.cs`、`tests/CapTests.cs`、`tests/MatrixTests.cs`、`tests/ResizeTests.cs`、`tests/SlimTests.cs` | 直接驱动 PowerPoint 的测试 |
 
 ### 实现原理
 
 - **SVG 和 PNG/JPG** 用的是 PowerPoint 自己的 `ShapeRange.Export`，它本身就按可见范围裁剪并保留透明。
   插件在此基础上加背景、`viewBox`、指定分辨率和 DPI 标记。
+- **SVG 里的图片**：PowerPoint 的 SVG 把图片存成大约屏幕大小的 JPEG；而且单独导出一张文件里写着低于 96 DPI 的图片时
+  （电镜的 TIF 常写 1 DPI，相机照片常写 72 DPI），整张 SVG 会按错误的比例画（1 DPI 的图只剩 2 磅宽）。
+  选区里有图片时，插件改为在临时副本里导出：旁边加一个看不见的 1 磅小方块（PowerPoint 只在图片单独导出时算错），
+  再逐张只显示一张图片重新导出，找出每张嵌入图属于哪个形状，最后换成副本文件里存的原图。
+  换之前核对比例和内容（缩成 32×32 比较），对不上就保留 PowerPoint 的那张。
+  量选区范围时，有图片的选区还会读一次 EMF 的范围，和 SVG 对不上就以 EMF 为准，所以 PDF 的页面大小也不会被这类图片带错。
+- **PDF 里的图片**：PowerPoint 存的是裁剪后剩下的那部分图，画的时候把它的单位方块映射到形状框上，
+  旋转和翻转在映射里，不在像素里。插件读页面内容（`q`、`Q`、`cm`、`Do`，包括表单对象里的），
+  算出每张图画在哪里、多大，和选区里每个图片的形状框比对；位置和大小都对上、内容核对（只比裁剪后剩下的部分）也一致，
+  才在 PDF 末尾追加一段增量更新，用原图替换这张图（JPG 原样，8 位 PNG 沿用它的压缩数据，其余无损压缩，透明部分写成软蒙版）。
+  裁剪过的图换成一个表单对象：画整张原图，让裁剪剩下的部分正好铺满，再裁到这个范围，原图本身不重新编码。
+  裁剪比例从副本的 `a:srcRect` 读出。对不上的图（阴影位图、调过颜色的图）保持不变。
 - **PDF**：PowerPoint 只能导出整张幻灯片。插件先存一份临时副本，把没选中的对象全部隐藏、去掉幻灯片背景，
   导出这一页，再往 PDF 末尾追加一段“增量更新”，把页面框改成选区范围。全程不栅格化，也不改写原有字节。
 - **线端类型**：PowerPoint 的对象模型里没有这个属性，它只存在于文件里（`<a:ln cap="sq|rnd|flat">`）。

@@ -30,6 +30,9 @@ This add-in does it in one click:
   PowerPoint uses for *Save as Picture*, so outlines, arrowheads and shadows are not cut in half.
 - **Only what you selected.** Other objects, the slide background and the master artwork are left out.
 - **Vector PDF and SVG.** Text stays text (fonts are embedded in the PDF); shapes stay shapes.
+- **Pictures in SVG and PDF keep all of their pixels.** Large pictures such as micrographs go in as
+  stored: JPEG as it is, TIFF, BMP and the like compressed without loss, grey pictures as grey.
+  PowerPoint's own SVG holds a screen-sized JPEG of each, its PDF a JPEG of about 200 ppi.
 - **PNG / JPG at 96 – 600 DPI**, with the DPI stored in the file so it has the right physical size.
 - **Transparent or coloured background**, for all formats (JPG has no transparency; it uses white instead).
 - **Leaves your document alone.** No changes to the presentation, the undo history or the clipboard.
@@ -40,7 +43,7 @@ Requirements: Windows, desktop PowerPoint from Microsoft 365 or Office 2019 / 20
 (32- or 64-bit). No administrator rights needed.
 
 1. Open the **[latest release](https://github.com/Avopears/litchi-ppt-tool/releases/latest)** and download
-   the installer under *Assets*. Its name carries the version, for example `Litchi-Setup-1.9.6.exe`.
+   the installer under *Assets*. Its name carries the version, for example `Litchi-Setup-1.9.7.exe`.
 2. Close PowerPoint and run the installer. You can keep the suggested location or pick your own folder.
 3. Start PowerPoint. The add-in's tab is called **Litchi** and sits right after **View**.
 
@@ -273,8 +276,13 @@ What happens to each picture:
 - Shadows, glows and similar effects are bitmaps inside the PDF. That is how PowerPoint writes them.
 - SVG keeps text as text and refers to fonts by name, so a font that is missing on another
   computer is substituted there. Use PDF when the exact look matters.
-- For PDF export the add-in first saves a temporary copy of the presentation, so very large
-  files (hundreds of MB) take a moment.
+- A picture with recolouring, brightness, transparency or an artistic effect is not like that in
+  its stored form, so the SVG and the PDF keep PowerPoint's copy (about screen size in the SVG,
+  about 200 ppi in the PDF). Export a high-DPI PNG when it has to be sharp.
+- Pictures with all of their pixels make bigger files: with a 6000 × 4000 photo, a PDF of about
+  100 KB becomes about the size of the photo's JPEG.
+- For PDF export, and SVG export with pictures, the add-in first saves a temporary copy of the
+  presentation, so very large files (hundreds of MB) take a moment.
 - A selection larger than 56 inches (PowerPoint's maximum slide size) is clipped in the PDF.
 
 Tested on Microsoft 365 (64-bit, Chinese interface, build 16.0.20625) on Windows 11.
@@ -314,6 +322,8 @@ Add `align` to skip the export tests.
 | `src/Exporter.cs` | The SVG, PNG/JPG and PDF export pipelines |
 | `src/PdfCropper.cs` | Crops PowerPoint's full-slide PDF to the selection (PDF incremental update) |
 | `src/SvgTools.cs` | Reads the selection bounds; adds the SVG background |
+| `src/PictureSources.cs` | Takes the stored pictures from the temporary copy and checks them before they go into an SVG |
+| `src/PdfPictures.cs` | Tells which image in the PDF is which picture and puts the stored picture in its place (PDF incremental update) |
 | `src/Aligner.cs` | Align and distribute |
 | `src/ShapeTools.cs` | Rotate, flip, stacking order and the boolean operations |
 | `src/StyleTools.cs` | Fill colour, outline colour, weight and dashes |
@@ -328,13 +338,34 @@ Add `align` to skip the export tests.
 | `src/Strings.cs` | All interface text, Chinese and English |
 | `src/Icons.cs`, `src/Settings.cs` | Ribbon icons drawn in code; remembered settings |
 | `installer/Setup.cs` | The exe installer / uninstaller |
-| `tests/TestHarness.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
+| `tests/TestHarness.cs`, `tests/PictureTests.cs`, `tests/AlignTests.cs`, `tests/ShapeToolsTests.cs`, `tests/StyleTests.cs`, `tests/CornerTests.cs`, `tests/TextSizeTests.cs`, `tests/TextFontTests.cs`, `tests/CapTests.cs`, `tests/MatrixTests.cs`, `tests/ResizeTests.cs`, `tests/SlimTests.cs` | Tests that drive PowerPoint directly |
 
 ### How it works
 
 - **SVG and PNG/JPG** come from PowerPoint's own `ShapeRange.Export`, which already crops to the
   visual bounds and keeps transparency. The add-in adds the background, the `viewBox`, the
   requested resolution and the DPI tag.
+- **Pictures in SVG**: PowerPoint's SVG holds each picture as a JPEG of about its size on screen,
+  and when a picture whose file says it has fewer than 96 pixels per inch is exported on its own
+  (microscope TIFFs often say 1, camera JPEGs 72), the whole SVG comes out at a wrong scale (a 1 dpi
+  picture ends up 2 pt wide). With pictures in the selection the add-in exports from a temporary
+  copy instead, with an invisible 1 pt square beside the selection (PowerPoint gets it wrong only
+  for a lone picture). It exports again with one picture at a time shown, to tell which embedded
+  picture belongs to which shape, and puts the picture stored in the copy in its place, after
+  checking that it has the same proportions and content (both shrunk to 32 × 32); otherwise
+  PowerPoint's copy stays. When measuring a selection with pictures, the EMF's bounds are read
+  too and win when the SVG's disagree, so such pictures do not give a PDF the wrong page size.
+- **Pictures in PDF**: PowerPoint stores the part of a picture its crop leaves and draws it by
+  mapping the image's unit square onto the shape's frame; rotation and flips are in that mapping,
+  not in the pixels. The add-in follows the page content (`q`, `Q`, `cm`, `Do`, into form XObjects
+  too) to where and how large each image is drawn, and compares that with the frame of each picture
+  in the selection. When place and size match and the content check (of the part left by the crop)
+  passes, an incremental update at the end of the PDF puts the stored picture in place of that image
+  (JPEG as it is, an 8-bit PNG with its own compressed data, anything else losslessly compressed,
+  transparency as a soft mask). For a cropped picture a form XObject takes the image's place: it
+  draws the whole stored picture so that the part left by the crop fills the unit square, clipped to
+  it, so the stored picture is not encoded again. The crop comes from the copy's `a:srcRect`. Images
+  that match nothing (a shadow bitmap, a recoloured picture) stay as they are.
 - **PDF**: PowerPoint can only export whole slides. The add-in saves a temporary copy of the
   presentation, hides everything that is not selected, removes the slide background, exports
   that one slide, and then appends a PDF incremental update that sets the page box to the

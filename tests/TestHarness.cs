@@ -21,7 +21,7 @@ namespace PptSelectionExport
         {
             try
             {
-                SizeD s1 = Exporter.ExportSvg(range, Path.Combine(outDir, name + ".svg"), bg);
+                SizeD s1 = Exporter.ExportSvg(app, pres, slide, range, child, Path.Combine(outDir, name + ".svg"), bg);
                 SizeD s2 = Exporter.ExportPdf(app, pres, slide, range, child, Path.Combine(outDir, name + ".pdf"), bg);
                 Console.WriteLine("{0,-22} svg {1:0.##} x {2:0.##} pt   pdf {3:0.##} x {4:0.##} pt   {5}",
                     name, s1.W, s1.H, s2.W, s2.H,
@@ -144,6 +144,14 @@ namespace PptSelectionExport
                 return;
             }
 
+            if (args.Length > 1 && args[1] == "pictures")       // "pictures": only the picture export tests
+            {
+                app = new PowerPoint.Application();
+                try { PictureTests.Run(app, outDir); }
+                finally { if (app.Presentations.Count == 0) app.Quit(); }
+                return;
+            }
+
             PngStampTests();
 
             string png = Path.Combine(outDir, "_picture.png");
@@ -232,6 +240,7 @@ namespace PptSelectionExport
                 Console.WriteLine("source untouched: slides={0} shapes={1} saved={2} bgFollow={3} open presentations={4}",
                     pres.Slides.Count, slide.Shapes.Count, pres.Saved, slide.FollowMasterBackground, app.Presentations.Count);
 
+                PictureTests.Run(app, outDir);
                 AlignTests.Run(app);
                 ShapeToolsTests.Run(app);
                 StyleTests.Run(app);

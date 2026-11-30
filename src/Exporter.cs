@@ -110,15 +110,32 @@ namespace PptSelectionExport
 
         // ------------------------------------------------------------------ SVG
 
-        /// <summary>Writes the shapes as an SVG file and returns its size in points.</summary>
-        public static SizeD ExportSvg(PowerPoint.ShapeRange range, string path, BackgroundOptions bg)
+        /// <summary>
+        /// Writes the shapes as an SVG file and returns its size in points. Pictures keep all of their
+        /// pixels (see <see cref="SvgFromCopy"/>); without a slide, or when that fails, the SVG is
+        /// PowerPoint's own.
+        /// </summary>
+        /// <param name="slide">The slide of the selection; null when it is not on a slide.</param>
+        /// <param name="isChildRange">True when <paramref name="range"/> holds shapes selected inside a group.</param>
+        public static SizeD ExportSvg(PowerPoint.Application app, PowerPoint.Presentation pres, PowerPoint.Slide slide,
+                                      PowerPoint.ShapeRange range, bool isChildRange, string path, BackgroundOptions bg)
         {
             string dir = NewTempDir();
             try
             {
-                string tmp = Path.Combine(dir, "export.svg");
-                range.Export(tmp, SvgFormat);
-                string svg = File.ReadAllText(tmp, Encoding.UTF8);
+                string svg = null;
+                LastSvgFallback = null;
+                if (slide != null && HasPictures(range))
+                {
+                    try { svg = SvgFromCopy(app, pres, slide, range, isChildRange, dir); }
+                    catch (Exception ex) { LastSvgFallback = ex; svg = null; }      // PowerPoint's own SVG is still a picture of it
+                }
+                if (svg == null)
+                {
+                    string tmp = Path.Combine(dir, "export.svg");
+                    range.Export(tmp, SvgFormat);
+                    svg = File.ReadAllText(tmp, Encoding.UTF8);
+                }
 
                 RectD b;
                 SizeD size = SvgTools.TryReadBounds(svg, out b) ? new SizeD(b.W, b.H) : new SizeD(0, 0);
@@ -127,6 +144,197 @@ namespace PptSelectionExport
                 return size;
             }
             finally { TryDeleteDir(dir); }
+        }
+
+        /// <summary>Why the last SVG with pictures is PowerPoint's own after all (null when it is not); for the tests.</summary>
+        internal static Exception LastSvgFallback;
+
+        /// <summary>
+        /// PowerPoint's SVG of the selection, made from a temporary copy of the presentation, with each
+        /// picture shown as stored replaced by the stored picture (all of its pixels; see
+        /// <see cref="PictureSources"/>). Null when no picture of the selection is found in the copy.
+        ///
+        /// In the copy an invisible 1 pt square goes with the selection: PowerPoint draws a lone picture
+        /// whose file says it has fewer than 96 pixels per inch at a wrong scale in its SVG (a 1 dpi TIFF
+        /// from an electron microscope comes out 2 pt wide, holding a 64 x 48 pixel copy), never a picture
+        /// with something beside it. The square is inside the picture, so it changes nothing else.
+        ///
+        /// Which of PowerPoint's embedded pictures belongs to which shape is found by exporting again with
+        /// all of the pictures hidden but that one: what is new is its. Each replacement is checked against
+        /// PowerPoint's copy (proportions and content) before it is made.
+        /// </summary>
+        private static string SvgFromCopy(PowerPoint.Application app, PowerPoint.Presentation pres, PowerPoint.Slide slide,
+                                          PowerPoint.ShapeRange range, bool isChildRange, string dir)
+        {
+            HashSet<int> ids = SelectionIds(range, isChildRange);
+            int slideId = slide.SlideID;
+            string copyPath = Path.Combine(dir, "copy.pptx");
+            pres.SaveCopyAs(copyPath, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation, False);
+            Dictionary<int, PictureSource> sources = PictureSources.Read(copyPath, slideId);
+
+            PowerPoint.Presentation copy = null;
+            try
+            {
+                copy = app.Presentations.Open(copyPath, True, True, False);
+                PowerPoint.Slide cs = copy.Slides.FindBySlideID(slideId);
+                PowerPoint.Shapes shapes = cs.Shapes;
+
+                // A selection inside a group: the rest of the group goes, so that the group draws only the selection.
+                if (isChildRange)
+                {
+                    for (int i = shapes.Count; i >= 1; i--)
+                    {
+                        PowerPoint.Shape sh = shapes[i];
+                        if (ids.Contains(sh.Id) || sh.Type != Office.MsoShapeType.msoGroup) continue;
+                        PowerPoint.GroupShapes items = sh.GroupItems;
+                        bool hit = false;
+                        for (int j = 1; j <= items.Count && !hit; j++) hit = ids.Contains(items[j].Id);
+                        if (!hit) continue;
+                        ids.Add(sh.Id);
+                        for (int j = items.Count; j >= 1; j--) if (!ids.Contains(items[j].Id)) items[j].Delete();
+                    }
+                }
+
+                // the selection (top-level shapes), and the pictures in it that are shown as stored
+                var keep = new List<int>();
+                var pictures = new List<KeyValuePair<PowerPoint.Shape, PictureSource>>();
+                PowerPoint.Shape anchor = null;          // a picture of the selection, shown as stored or not
+                for (int i = 1; i <= shapes.Count; i++)
+                {
+                    PowerPoint.Shape sh = shapes[i];
+                    bool group = sh.Type == Office.MsoShapeType.msoGroup;
+                    bool inGroup = false;
+                    if (group)
+                    {
+                        PowerPoint.GroupShapes items = sh.GroupItems;
+                        for (int j = 1; j <= items.Count; j++)
+                        {
+                            PowerPoint.Shape item = items[j];
+                            if (!ids.Contains(sh.Id) && !ids.Contains(item.Id)) continue;
+                            inGroup = true;
+                            if (anchor == null && IsPicture(item)) anchor = item;
+                            PictureSource src;
+                            if (sources.TryGetValue(item.Id, out src)) pictures.Add(new KeyValuePair<PowerPoint.Shape, PictureSource>(item, src));
+                        }
+                    }
+                    if (!ids.Contains(sh.Id) && !inGroup) continue;
+                    keep.Add(i);
+                    if (anchor == null && !group && IsPicture(sh)) anchor = sh;
+                    PictureSource own;
+                    if (!group && sources.TryGetValue(sh.Id, out own)) pictures.Add(new KeyValuePair<PowerPoint.Shape, PictureSource>(sh, own));
+                }
+                if (keep.Count == 0) throw new InvalidOperationException(Strings.T("err.notfound"));
+                if (anchor == null) return null;
+
+                PowerPoint.Shape helper = shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle,
+                    anchor.Left + anchor.Width / 2 - 0.5f, anchor.Top + anchor.Height / 2 - 0.5f, 1, 1);
+                helper.Fill.Visible = False;
+                helper.Line.Visible = False;
+                keep.Add(shapes.Count);
+                PowerPoint.ShapeRange all = shapes.Range(keep.ToArray());
+
+                string tmp = Path.Combine(dir, "copy.svg");
+                string svg = SvgText(all, tmp);
+                if (pictures.Count == 0) return svg;
+
+                // which embedded picture is whose
+                foreach (var p in pictures) p.Key.Visible = False;
+                HashSet<string> others;
+                try { others = new HashSet<string>(EmbeddedPictures(SvgText(all, tmp))); }
+                catch (System.Runtime.InteropServices.COMException) { others = new HashSet<string>(); }     // nothing left to draw
+                var done = new HashSet<string>();
+                foreach (var p in pictures)
+                {
+                    p.Key.Visible = True;
+                    List<string> mine = EmbeddedPictures(SvgText(all, tmp));
+                    p.Key.Visible = False;
+                    foreach (string uri in mine)
+                    {
+                        // with its closing quote, so that a picture's data that starts like another's is not taken for it
+                        string quoted = uri + "\"";
+                        if (others.Contains(uri) || done.Contains(uri) || svg.IndexOf(quoted, StringComparison.Ordinal) < 0) continue;
+                        int comma = uri.IndexOf(',');
+                        string better = PictureSources.DataUri(p.Value, Convert.FromBase64String(uri.Substring(comma + 1)));
+                        if (better == null) continue;
+                        svg = svg.Replace(quoted, better + "\"");
+                        done.Add(uri);
+                    }
+                }
+                return svg;
+            }
+            finally
+            {
+                if (copy != null)
+                {
+                    try { copy.Saved = True; copy.Close(); } catch { }
+                }
+            }
+        }
+
+        private static string SvgText(PowerPoint.ShapeRange r, string tmp)
+        {
+            r.Export(tmp, SvgFormat);
+            return File.ReadAllText(tmp, Encoding.UTF8);
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex DataUriRx = new System.Text.RegularExpressions.Regex(
+            "data:image/[a-z+.-]+;base64,[A-Za-z0-9+/=]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>The data URIs of the pictures embedded in an SVG.</summary>
+        private static List<string> EmbeddedPictures(string svg)
+        {
+            var list = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in DataUriRx.Matches(svg)) list.Add(m.Value);
+            return list;
+        }
+
+        /// <summary>Ids of the selected shapes; for a selection inside a group, of the shapes in selected subgroups too.</summary>
+        private static HashSet<int> SelectionIds(PowerPoint.ShapeRange range, bool isChildRange)
+        {
+            var ids = new HashSet<int>();
+            int selected = range.Count;
+            for (int i = 1; i <= selected; i++)
+            {
+                PowerPoint.Shape s = range[i];
+                ids.Add(s.Id);
+                if (isChildRange && s.Type == Office.MsoShapeType.msoGroup)
+                {
+                    PowerPoint.GroupShapes items = s.GroupItems;
+                    for (int j = 1; j <= items.Count; j++) ids.Add(items[j].Id);
+                }
+            }
+            return ids;
+        }
+
+        /// <summary>A picture, a picture placeholder holding one, or a shape filled with a picture; inside groups too.</summary>
+        internal static bool HasPictures(PowerPoint.ShapeRange range)
+        {
+            int n = range.Count;
+            for (int i = 1; i <= n; i++)
+            {
+                PowerPoint.Shape s = range[i];
+                if (IsPicture(s)) return true;
+                bool group = false;
+                try { group = s.Type == Office.MsoShapeType.msoGroup; } catch { }
+                if (!group) continue;
+                PowerPoint.GroupShapes items = s.GroupItems;
+                for (int j = 1; j <= items.Count; j++) if (IsPicture(items[j])) return true;
+            }
+            return false;
+        }
+
+        private static bool IsPicture(PowerPoint.Shape s)
+        {
+            try
+            {
+                Office.MsoShapeType t = s.Type;
+                if (t == Office.MsoShapeType.msoPicture || t == Office.MsoShapeType.msoLinkedPicture) return true;
+                if (t == Office.MsoShapeType.msoPlaceholder && s.PlaceholderFormat.ContainedType == Office.MsoShapeType.msoPicture) return true;
+                if (t == Office.MsoShapeType.msoGroup) return false;
+            }
+            catch { }
+            try { return s.Fill.Type == Office.MsoFillType.msoFillPicture; }
+            catch { return false; }
         }
 
         // ------------------------------------------------------------------ PNG / JPG
@@ -256,19 +464,9 @@ namespace PptSelectionExport
                                       PowerPoint.ShapeRange range, bool isChildRange, string path, BackgroundOptions bg)
         {
             // Shape ids survive the round trip through the copy; that is how we find the selection again.
-            var ids = new HashSet<int>();
-            int selected = range.Count;
-            for (int i = 1; i <= selected; i++)
-            {
-                PowerPoint.Shape s = range[i];
-                ids.Add(s.Id);
-                if (isChildRange && s.Type == Office.MsoShapeType.msoGroup)
-                {
-                    PowerPoint.GroupShapes items = s.GroupItems;
-                    for (int j = 1; j <= items.Count; j++) ids.Add(items[j].Id);
-                }
-            }
+            HashSet<int> ids = SelectionIds(range, isChildRange);
             int slideIndex = slide.SlideIndex;
+            LastPdfFallback = null;
 
             string dir = NewTempDir();
             PowerPoint.Presentation copy = null;
@@ -276,6 +474,13 @@ namespace PptSelectionExport
             {
                 string copyPath = Path.Combine(dir, "copy.pptx");
                 pres.SaveCopyAs(copyPath, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation, False);
+                Dictionary<int, PictureSource> sources = null;
+                var crops = new Dictionary<int, double[]>();
+                if (HasPictures(range))
+                {
+                    try { sources = PictureSources.Read(copyPath, slide.SlideID, crops); }
+                    catch (Exception ex) { LastPdfFallback = ex; }                    // PowerPoint's pictures, then
+                }
                 // read-only, untitled (keeps it out of "recent files"), without a window
                 copy = app.Presentations.Open(copyPath, True, True, False);
                 PowerPoint.Slide cs = copy.Slides[slideIndex];
@@ -370,6 +575,30 @@ namespace PptSelectionExport
                     }
                 }
 
+                // ---- where the pictures shown as stored are, to give them all of their pixels in the PDF
+                var targets = new List<PdfPictures.Target>();
+                if (sources != null && sources.Count > 0)
+                {
+                    var shown = new List<PowerPoint.Shape>();
+                    if (child) foreach (object j in keepLeaves) shown.Add(partialGroup.GroupItems[(int)j]);
+                    foreach (object i in keepTop)
+                    {
+                        PowerPoint.Shape top = cs.Shapes[(int)i];
+                        if (top.Type != Office.MsoShapeType.msoGroup) { shown.Add(top); continue; }
+                        PowerPoint.GroupShapes items = top.GroupItems;
+                        for (int j = 1; j <= items.Count; j++) shown.Add(items[j]);
+                    }
+                    foreach (PowerPoint.Shape s in shown)
+                    {
+                        PictureSource src;
+                        PdfPictures.Target t;
+                        if (!sources.TryGetValue(s.Id, out src) || !TryDrawnPicture(s, src, out t)) continue;
+                        double[] cut;
+                        if (crops.TryGetValue(s.Id, out cut)) t.Crop = cut;
+                        targets.Add(t);
+                    }
+                }
+
                 // ---- export that one slide and crop the page to the selection
                 string pdfTmp = Path.Combine(dir, "slide.pdf");
                 PowerPoint.PrintRange pr = copy.PrintOptions.Ranges.Add(slideIndex, slideIndex);
@@ -391,7 +620,15 @@ namespace PptSelectionExport
                     Type.Missing);
 
                 SizeD size;
-                byte[] cropped = PdfCropper.Crop(File.ReadAllBytes(pdfTmp), box, sw, sh2, out size);
+                byte[] whole = File.ReadAllBytes(pdfTmp);
+                LastPdfPictures = 0;
+                if (targets.Count > 0)
+                {
+                    int replaced;
+                    try { whole = PdfPictures.Replace(whole, targets, out replaced); LastPdfPictures = replaced; }
+                    catch (Exception ex) { LastPdfFallback = ex; }                    // PowerPoint's pictures are still a picture of it
+                }
+                byte[] cropped = PdfCropper.Crop(whole, box, sw, sh2, out size);
                 File.WriteAllBytes(path, cropped);
                 return size;
             }
@@ -403,6 +640,31 @@ namespace PptSelectionExport
                 }
                 TryDeleteDir(dir);
             }
+        }
+
+        /// <summary>Why the last PDF keeps PowerPoint's pictures (null when it does not); for the tests.</summary>
+        internal static Exception LastPdfFallback;
+
+        /// <summary>How many of PowerPoint's images the last PDF has replaced; for the tests.</summary>
+        internal static int LastPdfPictures;
+
+        /// <summary>
+        /// Where PowerPoint draws a picture in a PDF: over the shape's frame (turned and flipped with it),
+        /// whether the picture is cropped (the image is then the part that is left) or not, and the same
+        /// for a picture filling a shape.
+        /// </summary>
+        private static bool TryDrawnPicture(PowerPoint.Shape s, PictureSource src, out PdfPictures.Target t)
+        {
+            t = null;
+            try
+            {
+                double w = s.Width, h = s.Height;
+                if (w <= 0 || h <= 0) return false;
+                t = new PdfPictures.Target { CX = s.Left + w / 2.0, CY = s.Top + h / 2.0, W = w, H = h, Source = src };
+                return true;
+            }
+            catch (System.Runtime.InteropServices.COMException) { return false; }
+            catch (ArgumentException) { return false; }
         }
 
         private static void Hide(PowerPoint.Shape sh)
@@ -427,26 +689,50 @@ namespace PptSelectionExport
         /// <summary>
         /// The rectangle PowerPoint itself uses when it saves shapes as a picture.
         /// Read from the SVG it writes; an EMF header is the fallback.
+        ///
+        /// With pictures, the EMF's rectangle is read too: PowerPoint draws a lone picture whose file says
+        /// it has fewer than 96 pixels per inch at a wrong scale in its SVG (a 1 dpi TIFF from an electron
+        /// microscope comes out 2 pt wide), never in its EMF. Otherwise the two agree to a fraction of a
+        /// point, effects included; when they do not, the EMF is right.
         /// </summary>
         public static RectD MeasureVisualBounds(PowerPoint.ShapeRange r, string tmpSvg)
         {
             r.Export(tmpSvg, SvgFormat);
             RectD b;
-            if (SvgTools.TryReadBounds(File.ReadAllText(tmpSvg, Encoding.UTF8), out b)) return b;
+            bool fromSvg = SvgTools.TryReadBounds(File.ReadAllText(tmpSvg, Encoding.UTF8), out b);
+            if (fromSvg && !HasPictures(r)) return b;
 
-            string emf = Path.ChangeExtension(tmpSvg, ".emf");
+            RectD e;
+            bool fromEmf = TryEmfBounds(r, Path.ChangeExtension(tmpSvg, ".emf"), out e);
+            if (fromSvg && (!fromEmf || Agree(b, e))) return b;
+            if (fromEmf) return e;
+            throw new InvalidDataException(Strings.T("err.bounds"));
+        }
+
+        private static bool TryEmfBounds(PowerPoint.ShapeRange r, string emf, out RectD bounds)
+        {
+            bounds = new RectD();
             r.Export(emf, PowerPoint.PpShapeFormat.ppShapeFormatEMF);
             byte[] hdr = new byte[40];
             using (FileStream fs = File.OpenRead(emf))
             {
-                if (fs.Read(hdr, 0, hdr.Length) < hdr.Length) throw new InvalidDataException(Strings.T("err.bounds"));
+                if (fs.Read(hdr, 0, hdr.Length) < hdr.Length) return false;
             }
             // ENHMETAHEADER.rclFrame: picture frame in 0.01 mm, in slide coordinates
             const double k = 72.0 / 2540.0;
             double l = BitConverter.ToInt32(hdr, 24) * k, t = BitConverter.ToInt32(hdr, 28) * k;
             double rr = BitConverter.ToInt32(hdr, 32) * k, bb = BitConverter.ToInt32(hdr, 36) * k;
-            if (rr <= l || bb <= t) throw new InvalidDataException(Strings.T("err.bounds"));
-            return new RectD(l, t, rr - l, bb - t);
+            if (rr <= l || bb <= t) return false;
+            bounds = new RectD(l, t, rr - l, bb - t);
+            return true;
+        }
+
+        /// <summary>The same rectangle, give or take the SVG's rounding to whole pixels.</summary>
+        private static bool Agree(RectD a, RectD b)
+        {
+            double tol = 1.5 + 0.01 * Math.Max(b.W, b.H);
+            return Math.Abs(a.X - b.X) <= tol && Math.Abs(a.Y - b.Y) <= tol
+                && Math.Abs(a.Right - b.Right) <= tol && Math.Abs(a.Bottom - b.Bottom) <= tol;
         }
 
         // ------------------------------------------------------------------ temp files
