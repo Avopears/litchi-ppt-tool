@@ -170,56 +170,8 @@ namespace PptSelectionExport
         {
             Graphics g; float s;
             Bitmap bmp = Canvas(32, out g, out s);
-            using (g) DrawAvocado(g, new RectangleF(0, 0, 32, 32));
+            using (g) Avocado.Draw(g, new RectangleF(0.5f, 0.5f, 31f, 31f), false);
             return bmp;
-        }
-
-        /// <summary>
-        /// Half an avocado filling <paramref name="box"/>: dark green skin, flesh from yellow-green at the edge to cream in
-        /// the middle, and the brown stone with a glint. Drawn on a 32-unit square and scaled.
-        /// </summary>
-        public static void DrawAvocado(Graphics g, RectangleF box)
-        {
-            GraphicsState state = g.Save();
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.TranslateTransform(box.X, box.Y);
-            g.ScaleTransform(box.Width / 32f, box.Height / 32f);
-            using (var skin = new GraphicsPath())
-            {
-                skin.AddBezier(16f, 1.5f, 20.6f, 1.5f, 22.6f, 5.8f, 23.6f, 10.2f);
-                skin.AddBezier(23.6f, 10.2f, 24.6f, 14.4f, 28.5f, 17.6f, 28.5f, 22.6f);
-                skin.AddBezier(28.5f, 22.6f, 28.5f, 28.4f, 22.8f, 31f, 16f, 31f);
-                skin.AddBezier(16f, 31f, 9.2f, 31f, 3.5f, 28.4f, 3.5f, 22.6f);
-                skin.AddBezier(3.5f, 22.6f, 3.5f, 17.6f, 7.4f, 14.4f, 8.4f, 10.2f);
-                skin.AddBezier(8.4f, 10.2f, 9.4f, 5.8f, 11.4f, 1.5f, 16f, 1.5f);
-                skin.CloseFigure();
-                using (var b = new SolidBrush(Color.FromArgb(62, 108, 42))) g.FillPath(b, skin);
-                using (var pen = new Pen(Color.FromArgb(40, 78, 28), 0.8f)) g.DrawPath(pen, skin);
-
-                // the flesh: the same outline drawn smaller, a rind of skin left round it
-                using (var flesh = (GraphicsPath)skin.Clone())
-                using (var m = new Matrix())
-                {
-                    m.Translate(16f, 19.5f);
-                    m.Scale(0.82f, 0.85f);
-                    m.Translate(-16f, -19.5f);
-                    flesh.Transform(m);
-                    using (var b = new PathGradientBrush(flesh))
-                    {
-                        b.CenterPoint = new PointF(16f, 21f);
-                        b.CenterColor = Color.FromArgb(246, 242, 176);
-                        b.SurroundColors = new[] { Color.FromArgb(172, 204, 74) };
-                        g.FillPath(b, flesh);
-                    }
-                }
-            }
-            // the stone, lit from the top left
-            var stone = new RectangleF(10.3f, 15.6f, 11.4f, 11.6f);
-            using (var b = new LinearGradientBrush(stone, Color.FromArgb(166, 108, 56), Color.FromArgb(104, 62, 30), 45f)) g.FillEllipse(b, stone);
-            using (var pen = new Pen(Color.FromArgb(88, 52, 26), 0.6f)) g.DrawEllipse(pen, stone);
-            using (var b = new SolidBrush(Color.FromArgb(130, 255, 255, 255))) g.FillEllipse(b, 12.6f, 17.6f, 3.2f, 2.2f);
-            g.Restore(state);
         }
 
         /// <summary>Symbol library: a card with a resistor and a diode on it, 32 logical pixels.</summary>

@@ -44,6 +44,6 @@ $setup = Join-Path $dist "Litchi-Setup-$version.exe"
     "/out:$setup" "/win32icon:$(Join-Path $root 'installer\setup.ico')" `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
     "/resource:$out,PptSelectionExport.dll" `
-    (Join-Path $root 'installer\Setup.cs')
+    (Join-Path $root 'installer\Setup.cs') (Join-Path $root 'src\Avocado.cs')
 if ($LASTEXITCODE -ne 0) { throw '安装程序编译失败。' }
 Write-Host "安装程序：$setup"

@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.1.0")]
-[assembly: AssemblyFileVersion("1.12.1.0")]
+[assembly: AssemblyVersion("1.12.2.0")]
+[assembly: AssemblyFileVersion("1.12.2.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -1271,8 +1271,71 @@ namespace PptSelectionExport
         public void OnAbout(Office.IRibbonControl control)
         {
             IWin32Window owner = Owner();
-            using (var dlg = new AboutForm(false, owner)) dlg.ShowDialog(owner);
+            bool closeAndInstall;
+            using (var dlg = new AboutForm(false, owner))
+            {
+                dlg.ShowDialog(owner);
+                closeAndInstall = dlg.CloseAndInstall;
+            }
+            if (closeAndInstall) CloseForUpdate();
         }
+
+        /// <summary>
+        /// The update's installer is running and waits for PowerPoint to end: saves every presentation that has a file,
+        /// then closes every PowerPoint window as its close button would, so PowerPoint asks about anything never saved
+        /// (Cancel there keeps PowerPoint open; the installer keeps waiting). Done once the ribbon's callback has returned.
+        /// </summary>
+        private void CloseForUpdate()
+        {
+            var timer = new Timer { Interval = 150 };
+            timer.Tick += delegate
+            {
+                timer.Stop();
+                timer.Dispose();
+                try
+                {
+                    foreach (PowerPoint.Presentation p in _app.Presentations)
+                    {
+                        try
+                        {
+                            if (p.Saved == Office.MsoTriState.msoTrue || p.ReadOnly == Office.MsoTriState.msoTrue || string.IsNullOrEmpty(p.Path)) continue;
+                            p.Save();
+                        }
+                        catch { }       // PowerPoint asks about it when its window closes
+                    }
+                }
+                catch { }
+                foreach (IntPtr frame in Frames()) PostMessage(frame, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+            };
+            timer.Start();
+        }
+
+        /// <summary>PowerPoint's own top-level windows (one per document window, and the start screen).</summary>
+        private static List<IntPtr> Frames()
+        {
+            var list = new List<IntPtr>();
+            uint me = (uint)Process.GetCurrentProcess().Id;
+            EnumWindows(delegate (IntPtr h, IntPtr l)
+            {
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid == me && IsWindowVisible(h))
+                {
+                    var c = new StringBuilder(64);
+                    GetClassName(h, c, c.Capacity);
+                    if (c.ToString() == "PPTFrameClass") list.Add(h);
+                }
+                return true;
+            }, IntPtr.Zero);
+            return list;
+        }
+
+        private delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc proc, IntPtr l);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 
         public void OnSlim(Office.IRibbonControl control)
         {

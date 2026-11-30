@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -291,8 +292,51 @@ namespace PptSelectionExport
         /// <summary>Starts the downloaded installer in its update mode: it waits for PowerPoint to close, then upgrades.</summary>
         public static void StartInstaller(string path)
         {
+            // PowerPoint may run inside a Windows job that ends its child processes when it ends, which is just when
+            // the installer has to go on: start it outside the job where the job allows that
+            if (StartOutsideJob(path, "/update")) return;
             var psi = new ProcessStartInfo(path, "/update") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) };
             Process.Start(psi);
         }
+
+        /// <summary>True when this process is in a job (or Windows cannot say).</summary>
+        public static bool InJob()
+        {
+            bool inJob;
+            try { return !IsProcessInJob(Process.GetCurrentProcess().Handle, IntPtr.Zero, out inJob) || inJob; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
+        private static bool StartOutsideJob(string exe, string args)
+        {
+            if (!InJob()) return false;
+            var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)) };
+            PROCESS_INFORMATION pi;
+            var line = new StringBuilder("\"" + exe + "\" " + args);
+            const uint CREATE_BREAKAWAY_FROM_JOB = 0x01000000;
+            if (!CreateProcess(null, line, IntPtr.Zero, IntPtr.Zero, false, CREATE_BREAKAWAY_FROM_JOB, IntPtr.Zero, Path.GetDirectoryName(exe), ref si, out pi))
+                return false;       // the job does not allow it: started the usual way instead
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            return true;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved, lpDesktop, lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+            public short wShowWindow, cbReserved2;
+            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateProcess(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] private static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
     }
 }

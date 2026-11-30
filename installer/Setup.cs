@@ -28,8 +28,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Litchi PPT Tool Setup")]
 [assembly: AssemblyDescription("Installer for the PowerPoint add-in Litchi PPT Tool")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.1.0")]
-[assembly: AssemblyFileVersion("1.12.1.0")]
+[assembly: AssemblyVersion("1.12.2.0")]
+[assembly: AssemblyFileVersion("1.12.2.0")]
 
 namespace PptSelectionExportSetup
 {
@@ -653,7 +653,9 @@ namespace PptSelectionExportSetup
     internal sealed class SetupForm : Form
     {
         private enum Page { Start, Waiting, Working, Done }
-        private const int W = 620, H = 430, BarH = 72;
+        private const int W = 620, BarH = 72, FullH = 430, CompactH = 320;
+        /// <summary>The window's height: full with the folder to choose, compact in the update mode (no choices to show).</summary>
+        private int H = FullH;
 
         private bool _uninstall;
         private Page _page = Page.Start;
@@ -747,6 +749,23 @@ namespace PptSelectionExportSetup
             _oldVersion = Installer.InstalledVersion();
             _wait.Interval = 600;
             _wait.Tick += delegate { WaitTick(); };
+            Arrange(true);
+        }
+
+        /// <summary>
+        /// Compact (the update mode: waiting, installing, done, with nothing to choose) or full height (the start page
+        /// with the folder; an update that fails falls back to it).
+        /// </summary>
+        private void Arrange(bool compact)
+        {
+            H = compact ? CompactH : FullH;
+            ClientSize = new Size(Ui.S(W), Ui.S(H));
+            _status.SetBounds(Ui.S(40), Ui.S(compact ? 182 : 236), Ui.S(540), Ui.S(22));
+            _progress.SetBounds(Ui.S(40), Ui.S(compact ? 216 : 268), Ui.S(540), Ui.S(6));
+            _note.SetBounds(Ui.S(40), Ui.S(compact ? 212 : 294), Ui.S(540), Ui.S(compact ? 26 : 38));
+            _doneText.SetBounds(Ui.S(40), Ui.S(compact ? 180 : 190), Ui.S(540), Ui.S(compact ? 44 : 80));
+            LayoutButtons();
+            Invalidate();
         }
 
         protected override void OnShown(EventArgs e)
@@ -863,8 +882,8 @@ namespace PptSelectionExportSetup
                 if (waiting)
                 {
                     string had = _oldVersion != null && _oldVersion != Installer.Version ? T("（现在是 " + _oldVersion + "）", " (you have " + _oldVersion + ")") : "";
-                    _desc.Text = T("新版本 " + Installer.Version + " 已经下载好" + had + "。保存并关闭 PowerPoint 的所有窗口后，会自动升级，你的设置会保留。",
-                                   "Version " + Installer.Version + " has been downloaded" + had + ". Save your work and close every PowerPoint window: it then upgrades by itself, keeping your settings.");
+                    _desc.Text = T("新版本 " + Installer.Version + " 已经下载好" + had + "。PowerPoint 的所有窗口关闭后马上自动升级，你的设置会保留。",
+                                   "Version " + Installer.Version + " has been downloaded" + had + ". It upgrades as soon as every PowerPoint window has closed, keeping your settings.");
                     _status.Text = T("正在等待 PowerPoint 关闭", "Waiting for PowerPoint to close") + new string('.', _dots);
                     _note.Text = T("安装位置：", "Install location: ") + _updateDir;
                     _primary.Text = T("取消升级", "Cancel");
@@ -963,6 +982,7 @@ namespace PptSelectionExportSetup
                 {
                     _timer.Stop();
                     _failed = true;
+                    if (H != FullH) Arrange(false);     // the start page needs the room for the folder
                     ShowPage(Page.Start);
                     ShowError(ex.Message);
                     return;
@@ -1022,7 +1042,9 @@ namespace PptSelectionExportSetup
             using (var b = new SolidBrush(Ui.Bar)) g.FillRectangle(b, bar);
             using (var pen = new Pen(Ui.Line, 1f)) g.DrawLine(pen, 0, bar.Top, bar.Right, bar.Top);
 
-            DrawLogo(g, 40, 34, 56);
+            // the avocado (src\Avocado.cs, compiled in too): its left edge on the column of the text and the tick below it,
+            // as tall as the name and the line under it
+            PptSelectionExport.Avocado.Draw(g, new RectangleF(Ui.S(41), Ui.S(38), Ui.S(64), Ui.S(60)), true);
 
             if (_page == Page.Start && !_uninstall)
             {
@@ -1062,37 +1084,6 @@ namespace PptSelectionExportSetup
             using (var pen = new Pen(Color.FromArgb(200, 200, 200), 1f)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
-        /// <summary>The add-in's emblem: a sheet of paper with an accent label.</summary>
-        private static void DrawLogo(Graphics g, int lx, int ly, int lsize)
-        {
-            GraphicsState state = g.Save();
-            g.TranslateTransform(Ui.S(lx), Ui.S(ly));
-            float k = Ui.Scale * lsize / 32f;
-            g.ScaleTransform(k, k);
-            using (var page = new GraphicsPath())
-            {
-                page.AddPolygon(new[] { new PointF(6.5f, 1.5f), new PointF(19.5f, 1.5f), new PointF(26.5f, 8.5f), new PointF(26.5f, 30.5f), new PointF(6.5f, 30.5f) });
-                g.FillPath(Brushes.White, page);
-                using (var pen = new Pen(Color.FromArgb(150, 150, 150), 0.8f)) g.DrawPath(pen, page);
-            }
-            using (var fold = new GraphicsPath())
-            {
-                fold.AddPolygon(new[] { new PointF(19.5f, 1.5f), new PointF(19.5f, 8.5f), new PointF(26.5f, 8.5f) });
-                using (var b = new SolidBrush(Color.FromArgb(222, 222, 222))) g.FillPath(b, fold);
-                using (var pen = new Pen(Color.FromArgb(150, 150, 150), 0.8f)) g.DrawPath(pen, fold);
-            }
-            using (var pen = new Pen(Color.FromArgb(165, 165, 165), 0.8f) { DashPattern = new[] { 2f, 1.5f } })
-                g.DrawRectangle(pen, 10.5f, 6.5f, 7f, 5f);
-            using (GraphicsPath band = Ui.Round(new RectangleF(1.5f, 14.5f, 25f, 12f), 2.2f))
-            using (var b = new SolidBrush(Ui.Accent)) g.FillPath(b, band);
-            using (var font = new Font("Segoe UI", 7.6f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            {
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.DrawString("PPT", font, Brushes.White, new RectangleF(1.5f, 14.5f, 25f, 12.6f), fmt);
-            }
-            g.Restore(state);
-        }
 
         // ------------------------------------------------------------------ window chrome
 
