@@ -10,7 +10,7 @@ namespace PptSelectionExport
     internal enum SizeIcon { Resize, Same, Width, WidthRatio, Height, HeightRatio }
 
     /// <summary>The glyphs of the 3-D group.</summary>
-    internal enum ThreeDIcon { SpinXLeft, SpinXRight, SpinYUp, SpinYDown, SpinZAnticlockwise, SpinZClockwise, Step, Depth, Height, Stack, StackGap, SameHeight, Order }
+    internal enum ThreeDIcon { SpinXLeft, SpinXRight, SpinYUp, SpinYDown, SpinZAnticlockwise, SpinZClockwise, Step, Depth, Height, Stack, StackGap, SameHeight, Order, Centre }
 
     /// <summary>Ribbon icons, drawn in code so the add-in is a single DLL.</summary>
     internal static class Icons
@@ -785,6 +785,16 @@ namespace PptSelectionExport
                         Slab(g, red, mid, light, u, 11.8f, 5.5f, 3.6f, 1.6f, 3f);
                         using (var dash = new Pen(AlignRed, Math.Max(1f, 1f * u)) { DashPattern = new[] { 2f, 1.5f } })
                             g.DrawLine(dash, 0.3f * u, 7.1f * u, 15.7f * u, 7.1f * u);
+                        break;
+                    case ThreeDIcon.Centre:
+                        // a thick block (front edge from 6.3 down to 13.7) with the ground, dashed, through the middle of its
+                        // thickness, and that middle marked on the front edge
+                        Slab(g, red, mid, light, u, 8, 1.5f, 6f, 2.4f, 7.4f);
+                        using (var ground = new Pen(Color.FromArgb(235, AlignRed), Math.Max(1f, 1f * u)) { DashPattern = new[] { 2f, 1.5f } })
+                            g.DrawLine(ground, 0.3f * u, 10f * u, 15.7f * u, 10f * u);
+                        using (var dot = new SolidBrush(Color.White))
+                            g.FillEllipse(dot, 6.4f * u, 8.4f * u, 3.2f * u, 3.2f * u);
+                        g.FillEllipse(red, 7.1f * u, 9.1f * u, 1.8f * u, 1.8f * u);
                         break;
                     default:   // order by height: a high slab in front of a low one
                         Slab(g, light, light, light, u, 6.5f, 7.5f, 5.5f, 2.2f, 2.5f);

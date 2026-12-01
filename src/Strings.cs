@@ -36,8 +36,8 @@ namespace PptSelectionExport
         private const string AlignRefEn = " One object on its own is aligned to the slide. With Align to Object on, the first object you selected stays put and the others align to it.";
 
         // the part the three turning tooltips share
-        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴；而且是绕物体自己的中心转，立方体这类有厚度的物体在原地转，不会绕着正面甩出去。每次转的角度在“步长”里选。组合作为一个整体绕自己的中心转，里面各层的厚度和高度跟着一起转（组合里的对象各自转成不同角度时，就各自绕自己的轴转）；选了多个对象时，每个对象各自绕自己的轴转，想一起转就先组合。每次单击都可以用 Ctrl+Z 撤销。";
-        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's, and it turns about its own middle: a thick object such as a cube turns in place instead of swinging round its face. Choose how far in Step. A group turns as one piece about its own middle, its layers keeping their thickness and heights (when the shapes in it are turned each their own way, each turns about its own axes). Several objects selected each turn about their own axes: group them to turn them as one. Ctrl+Z undoes each click.";
+        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴；而且是绕物体自己的中心（厚度中点）转，立方体这类有厚度的物体在原地转，不会绕着正面甩出去。想让选框也不动，先点一次“高度”里的“中心放到地面”。每次转的角度在“步长”里选。组合作为一个整体绕自己的中心转，里面各层的厚度和高度跟着一起转（组合里的对象各自转成不同角度时，就各自绕自己的轴转）；选了多个对象时，每个对象各自绕自己的轴转，中心高度取它们整体的厚度中点，所以一摞叠好的层会一起转。每次单击都可以用 Ctrl+Z 撤销。";
+        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's, and it turns about its own middle (halfway through its thickness): a thick object such as a cube turns in place instead of swinging round its face. To keep its selection box still as well, use Centre on Ground in Height once. Choose how far in Step. A group turns as one piece about its own middle, its layers keeping their thickness and heights (when the shapes in it are turned each their own way, each turns about its own axes). Several objects selected each turn about their own axes, at the height of the middle of them all, so a stack of layers turns as one. Ctrl+Z undoes each click.";
 
         // the part every boolean tooltip shares
         private const string MergeRefZh = "结果沿用第一个选中的形状的格式（填充、线条）：先单击它，再按住 Shift 或 Ctrl 单击其他形状。至少选 2 个形状。";
@@ -339,6 +339,10 @@ namespace PptSelectionExport
             { "height.set.super", new[] {
                 "输入选中对象的距地面高度（磅），边输入边在幻灯片上预览。选了多个对象时，第一个选中的对象到这个高度，其他对象跟着移动同样的距离，相对高度不变。",
                 "Type how high the selected objects stand, in points, previewed on the slide as you type. With several objects selected, the first one selected goes to this height and the others move as far, so their heights relative to each other stay." } },
+            { "height.centre", new[] { "中心放到地面", "Centre on Ground" } },
+            { "height.centre.super", new[] {
+                "把选中对象的厚度中点（上表面和下表面的正中间）放到地面上，各对象的相对高度不变。PowerPoint 的三维旋转是绕地面上的那一点转的，所以这样放好以后，X / Y / Z 自转都是绕物体中心原地转，选框也不再移动。\n\n正对屏幕时看不出变化；已经转过的对象，位置会补偿一次，画面保持不动。高度数值会整体平移，比如厚 100 磅、原来上表面在 0 的立方体，会变成上表面 50 磅、下表面 −50 磅。",
+                "Puts the middle of the selected objects' thickness (halfway between the top and the bottom) on the ground, keeping their heights relative to each other. PowerPoint's 3-D rotation turns about that point on the ground, so afterwards Turn X / Y / Z turn the object in place about its middle, and its selection box stays where it is.\n\nFacing you, nothing shows; an object already turned is moved back once so that it stays where it is drawn. The heights all move by as much: a cube 100 pt thick with its top at 0 gets its top at 50 pt and its bottom at −50 pt." } },
             { "height.stack", new[] { "依次叠放", "Stack" } },
             { "height.stack.super", new[] {
                 "让选中的对象一层压一层：按现在从下到上的顺序（一样高时按选中的先后），每个对象的底面贴在下面一个的顶面上，最下面的不动。同时把高的对象排到前面，让它挡住低的。改过厚度以后再点一次，就又贴紧了。",

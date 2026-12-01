@@ -34,6 +34,8 @@ namespace PptSelectionExport
                 Clear(slide);
                 Middles(slide);
                 Clear(slide);
+                Centring(slide);
+                Clear(slide);
                 MeasuredPoses(slide);
                 Clear(slide);
                 Heights(slide);
@@ -494,6 +496,115 @@ namespace PptSelectionExport
             }
             Check("every kind of camera (perspective, isometric, oblique, legacy oblique front; with 2-D rotations): a square 200 pt up turns in place",
                 worst5 < 1 && discerning, seen5.ToString());
+        }
+
+        /// <summary>
+        /// Centre on Ground puts the middle of the objects' thickness on the ground, where PowerPoint turns them about: then
+        /// the turns leave every frame (the selection box) where it is, as in ThreeD Tools. Facing the slide nothing shows; an
+        /// object already turned is moved back once. Several objects keep their heights relative to each other, and a stack
+        /// selected layer by layer turns as one about its middle.
+        /// </summary>
+        private static void Centring(PowerPoint.Slide slide)
+        {
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            Func<PowerPoint.Shape, PowerPoint.ShapeRange> one = s => slide.Shapes.Range(new object[] { s.Name });
+            Func<PowerPoint.Shape, float[]> frame = s => new[] { s.Left, s.Top };
+
+            // the user's cube: its face on the slide, the rest behind it; facing the slide
+            PowerPoint.Shape cube = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 50, sh / 2 - 50, 100, 100);
+            cube.Line.Visible = F;
+            cube.ThreeD.Depth = 100;
+            cube.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat;
+            double[] before = Centre(slide);
+            float[] f0 = frame(cube);
+            int entries = 0;
+            double down = new ThreeDSelection(one(cube)).CentreOnGround(delegate { entries++; });
+            double[] after = Centre(slide);
+            Check("centre on ground: a cube 100 thick with its top at 0 gets its top at 50 (its middle on the ground); facing the slide nothing moves; one undo step",
+                Near(down, -50) && Near(cube.ThreeD.Z, 50) && Near(cube.ThreeD.Depth, 100) && cube.Left == f0[0] && cube.Top == f0[1]
+                && Math.Abs(after[0] - before[0]) < 0.6 && Math.Abs(after[1] - before[1]) < 0.6 && entries == 1,
+                string.Format("down {0}, height {1}, frame {2},{3} (was {4},{5}), drawn middle {6},{7} -> {8},{9}, undo steps {10}", down, cube.ThreeD.Z,
+                    cube.Left, cube.Top, f0[0], f0[1], before[0], before[1], after[0], after[1], entries));
+            // then every turn leaves the frame where it is, and the cube in place
+            double worst = 0;
+            bool still = true;
+            foreach (double[] turn in new[] { new double[] { 0, 30 }, new double[] { 1, -45 }, new double[] { 2, 20 }, new double[] { 0, -60 }, new double[] { 1, 35 } })
+            {
+                double[] b = Centre(slide);
+                new ThreeDSelection(one(cube)).Spin(turn[0] == 0 ? SpinAxis.X : turn[0] == 1 ? SpinAxis.Y : SpinAxis.Z, turn[1], null);
+                double[] a = Centre(slide);
+                worst = Math.Max(worst, Math.Max(Math.Abs(a[0] - b[0]), Math.Abs(a[1] - b[1])));
+                if (cube.Left != f0[0] || cube.Top != f0[1]) still = false;
+            }
+            Check("centred, the cube turns in place and its frame (the selection box) never moves", still && worst < 1 && Near(cube.ThreeD.Z, 50),
+                string.Format("frame still {0}; worst {1:0.##} pt", still, worst));
+            cube.Delete();
+
+            // a cube already turned: centring moves its frame once, so that it stays where it is drawn; then it stays put
+            cube = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 50, sh / 2 - 50, 100, 100);
+            cube.Line.Visible = F;
+            cube.ThreeD.Depth = 100;
+            cube.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat;
+            cube.ThreeD.RotationX = 25; cube.ThreeD.RotationY = 15; cube.ThreeD.RotationZ = 10;
+            cube.Rotation = 20;
+            before = Centre(slide);
+            f0 = frame(cube);
+            new ThreeDSelection(one(cube)).CentreOnGround(null);
+            after = Centre(slide);
+            float[] f1 = frame(cube);
+            bool moved = Math.Abs(f1[0] - f0[0]) + Math.Abs(f1[1] - f0[1]) > 5;
+            new ThreeDSelection(one(cube)).Spin(SpinAxis.Y, 30, null);
+            double[] turned = Centre(slide);
+            Check("a cube already turned (and turned on the slide): centring keeps it where it is drawn, moving its frame once; turned again, the frame stays",
+                moved && Math.Abs(after[0] - before[0]) < 1 && Math.Abs(after[1] - before[1]) < 1 && cube.Left == f1[0] && cube.Top == f1[1]
+                && Math.Abs(turned[0] - after[0]) < 1 && Math.Abs(turned[1] - after[1]) < 1,
+                string.Format("drawn {0},{1} -> {2},{3} -> {4},{5}; frame {6},{7} -> {8},{9} -> {10},{11}", before[0], before[1], after[0], after[1], turned[0], turned[1],
+                    f0[0], f0[1], f1[0], f1[1], cube.Left, cube.Top));
+            cube.Delete();
+
+            // two layers selected one by one (20 pt thick, one on the ground, one 40 pt up): heights kept apart, the middle of
+            // both (10 pt up) to the ground; turned, both turn as one about it (their frames stay)
+            PowerPoint.Shape lo = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 60, sh / 2 - 60, 120, 120);
+            PowerPoint.Shape hi = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 60, sh / 2 - 60, 120, 120);
+            foreach (PowerPoint.Shape s in new[] { lo, hi }) { s.Line.Visible = F; s.ThreeD.Depth = 20; s.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat; }
+            lo.ThreeD.Z = 0; hi.ThreeD.Z = 40;
+            PowerPoint.ShapeRange both = slide.Shapes.Range(new object[] { lo.Name, hi.Name });
+            // before centring: turned together about the middle of both, their frames move alike (a stack, not two pieces)
+            float[] l0 = frame(lo), h0 = frame(hi);
+            before = Centre(slide);
+            new ThreeDSelection(both).Spin(SpinAxis.X, 40, null);
+            after = Centre(slide);
+            bool alike = Math.Abs((lo.Left - l0[0]) - (hi.Left - h0[0])) < 0.01 && Math.Abs((lo.Top - l0[1]) - (hi.Top - h0[1])) < 0.01 && Math.Abs(lo.Left - l0[0]) > 1;
+            Check("two layers selected one by one turn as one stack about the middle of both", alike && Math.Abs(after[0] - before[0]) < 1 && Math.Abs(after[1] - before[1]) < 1,
+                string.Format("moved {0},{1} and {2},{3}; drawn {4:0.#},{5:0.#} -> {6:0.#},{7:0.#}", lo.Left - l0[0], lo.Top - l0[1], hi.Left - h0[0], hi.Top - h0[1],
+                    before[0], before[1], after[0], after[1]));
+            before = Centre(slide);
+            new ThreeDSelection(both).CentreOnGround(null);
+            after = Centre(slide);
+            l0 = frame(lo); h0 = frame(hi);
+            new ThreeDSelection(both).Spin(SpinAxis.Y, -35, null);
+            double[] again = Centre(slide);
+            Check("centring two layers: both down by 10 pt (40 apart still), drawn where they were; turned again, neither frame moves",
+                Near(lo.ThreeD.Z, -10) && Near(hi.ThreeD.Z, 30) && Math.Abs(after[0] - before[0]) < 1 && Math.Abs(after[1] - before[1]) < 1
+                && lo.Left == l0[0] && lo.Top == l0[1] && hi.Left == h0[0] && hi.Top == h0[1] && Math.Abs(again[0] - after[0]) < 1 && Math.Abs(again[1] - after[1]) < 1,
+                string.Format("heights {0} {1}; drawn {2:0.#},{3:0.#} -> {4:0.#},{5:0.#} -> {6:0.#},{7:0.#}", lo.ThreeD.Z, hi.ThreeD.Z, before[0], before[1], after[0], after[1], again[0], again[1]));
+
+            // grouped: the group's layers go down alike and the group turns about its middle without moving
+            PowerPoint.Shape grp = both.Group();
+            new ThreeDSelection(one(grp)).Spin(SpinAxis.X, 20, null);       // a scene of the group's own
+            lo = grp.GroupItems[1]; hi = grp.GroupItems[2];
+            lo.ThreeD.Z = 0; hi.ThreeD.Z = 60;                              // middle 20 pt up
+            before = Centre(slide);
+            new ThreeDSelection(one(grp)).CentreOnGround(null);
+            after = Centre(slide);
+            float[] g0 = frame(grp);
+            new ThreeDSelection(one(grp)).Spin(SpinAxis.Y, 30, null);
+            again = Centre(slide);
+            Check("a group: its layers go down alike (60 apart still), it stays where it is drawn, and then turns without its frame moving",
+                Near(lo.ThreeD.Z, -20) && Near(hi.ThreeD.Z, 40) && Math.Abs(after[0] - before[0]) < 1 && Math.Abs(after[1] - before[1]) < 1
+                && grp.Left == g0[0] && grp.Top == g0[1] && Math.Abs(again[0] - after[0]) < 1.5 && Math.Abs(again[1] - after[1]) < 1.5,
+                string.Format("heights {0} {1}; drawn {2:0.#},{3:0.#} -> {4:0.#},{5:0.#} -> {6:0.#},{7:0.#}", lo.ThreeD.Z, hi.ThreeD.Z, before[0], before[1], after[0], after[1], again[0], again[1]));
+            grp.Delete();
         }
 
         /// <summary>The middle of everything drawn on the slide, in points (the slide exported at 2 px a point).</summary>

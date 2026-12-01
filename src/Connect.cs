@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.4.0")]
-[assembly: AssemblyFileVersion("1.12.4.0")]
+[assembly: AssemblyVersion("1.12.5.0")]
+[assembly: AssemblyFileVersion("1.12.5.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -165,6 +165,7 @@ namespace PptSelectionExport
                     case "btnStack": bmp = Icons.ThreeD(ThreeDIcon.Stack, 16); break;
                     case "btnStackGap": bmp = Icons.ThreeD(ThreeDIcon.StackGap, 16); break;
                     case "btnHeightSame": bmp = Icons.ThreeD(ThreeDIcon.SameHeight, 16); break;
+                    case "btnHeightCentre": bmp = Icons.ThreeD(ThreeDIcon.Centre, 16); break;
                     case "btnHeightOrder": bmp = Icons.ThreeD(ThreeDIcon.Order, 16); break;
                     case "tglTransparent": bmp = Icons.Checker(32); break;
                     case "tglColor": bmp = Icons.Swatch(_settings.Color, 32); break;
@@ -739,7 +740,7 @@ namespace PptSelectionExport
                 PowerPoint.ShapeRange range = SelectedShapes(owner, title, "msg.shape.nowindow", "msg.shape.noselection", out win, out sel, out isChild);
                 if (range == null) return;
                 var objects = new ThreeDSelection(range);
-                if (id != "btnHeightSet" && objects.Count < 2)
+                if (id != "btnHeightSet" && id != "btnHeightCentre" && objects.Count < 2)
                 {
                     Info(owner, Strings.T("height.selecttwo"), title);
                     return;
@@ -752,6 +753,9 @@ namespace PptSelectionExport
                         return;
                     case "btnHeightSame":
                         objects.SameHeight(StartUndoEntry);
+                        return;
+                    case "btnHeightCentre":
+                        objects.CentreOnGround(StartUndoEntry);
                         return;
                     case "btnHeightOrder":
                         objects.ArrangeByHeight(StartUndoEntry);

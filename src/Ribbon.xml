@@ -234,6 +234,8 @@
                 screentip="{{height.tip}}" supertip="{{height.super}}">
             <button id="btnHeightSet" label="{{height.set}}" getImage="GetImage" onAction="OnHeight"
                     screentip="{{height.set}}" supertip="{{height.set.super}}" />
+            <button id="btnHeightCentre" label="{{height.centre}}" getImage="GetImage" onAction="OnHeight"
+                    screentip="{{height.centre}}" supertip="{{height.centre.super}}" />
             <button id="btnStack" label="{{height.stack}}" getImage="GetImage" onAction="OnHeight"
                     screentip="{{height.stack}}" supertip="{{height.stack.super}}" />
             <button id="btnStackGap" label="{{height.stackgap}}" getImage="GetImage" onAction="OnHeight"

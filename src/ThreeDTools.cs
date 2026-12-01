@@ -94,8 +94,11 @@ namespace PptSelectionExport
             return new[] { p[0] - q[0], p[1] - q[1] };
         }
 
-        /// <summary>Where the middle of an object turned by <paramref name="m"/> is drawn on the slide, {x, y} from the point it turns about.</summary>
-        private static double[] Drawn(double[,] m, double middle, double rotation, CameraLens lens)
+        /// <summary>
+        /// Where a point of an object turned by <paramref name="m"/>, <paramref name="middle"/> points up its own normal from the
+        /// point it turns about, is drawn on the slide: {x, y} from that point.
+        /// </summary>
+        public static double[] Drawn(double[,] m, double middle, double rotation, CameraLens lens)
         {
             double x = -middle * m[0, 2], y = -middle * m[1, 2], z = -middle * m[2, 2], up = -z;
             double k = lens.Distance > 0 && lens.Distance + z > 1 ? lens.Distance / (lens.Distance + z) : 1;
@@ -297,28 +300,6 @@ namespace PptSelectionExport
             return solid;
         }
 
-        /// <summary>
-        /// How high the middle of an object's solid stands on its own normal, in points: halfway between its bottom and its
-        /// top; for a group, between the lowest bottom and the highest top of its shapes (they keep their heights in the
-        /// group's scene).
-        /// </summary>
-        private static double Middle(PowerPoint.Shape s)
-        {
-            var shapes = new List<PowerPoint.Shape>();
-            bool group = false;
-            try { group = s.Type == Office.MsoShapeType.msoGroup; } catch { }
-            if (group) foreach (PowerPoint.Shape item in s.GroupItems) shapes.Add(item);
-            else shapes.Add(s);
-            double bottom = double.MaxValue, top = double.MinValue;
-            foreach (PowerPoint.Shape item in shapes)
-            {
-                double[] solid = Solid(item);
-                top = Math.Max(top, solid[0]);
-                bottom = Math.Min(bottom, solid[0] - solid[1] - solid[2]);
-            }
-            return bottom > top ? 0 : (bottom + top) / 2;
-        }
-
         public int Count { get { return _items.Count; } }
 
         /// <summary>Height and depth of the first object selected, as they were, in points.</summary>
@@ -384,10 +365,12 @@ namespace PptSelectionExport
         // ------------------------------------------------------------ turning
 
         /// <summary>
-        /// Turns every object by <paramref name="degrees"/> about its own <paramref name="axis"/>, through its own middle:
-        /// PowerPoint turns an object about the point it stands on, so each turn also moves the object's frame on the slide
-        /// by as much as its middle would have moved (ThreeDMath.Shift). A cube standing on the slide then turns in place
-        /// instead of swinging round its face; its height and thickness are not touched.
+        /// Turns every object by <paramref name="degrees"/> about its own <paramref name="axis"/>, through the middle of the
+        /// objects' thickness (CommonMiddle: one object's own middle; for several, the middle of them all, so that a stack
+        /// selected layer by layer turns as one): PowerPoint turns an object about the point it stands on, so each turn also
+        /// moves the object's frame on the slide by as much as that middle would have moved (ThreeDMath.Shift). A cube
+        /// standing on the slide then turns in place instead of swinging round its face; its height and thickness are not
+        /// touched. After Centre on Ground the middle is on the ground and no frame moves at all.
         /// A group turns as one piece, about its own axes and its own middle: PowerPoint gives a group its own 3-D scene, in
         /// which the shapes keep their thickness and heights, so a stack turns as a whole (measured: turned shape by shape,
         /// two halves of a plane came apart). Not when the shapes in it are turned each their own way, as the faces
@@ -397,13 +380,13 @@ namespace PptSelectionExport
         public int Spin(SpinAxis axis, double degrees, Action startUndo)
         {
             int skipped = 0;
+            double middle = CommonMiddle();
             foreach (KeyValuePair<PowerPoint.Shape, double[]> unit in TurnUnits())
             {
                 double[] a = ThreeDMath.Spin(unit.Value, axis, degrees);
                 try
                 {
                     PowerPoint.Shape s = unit.Key;
-                    double middle = Middle(s);
                     Begin(startUndo);
                     PowerPoint.ThreeDFormat t = s.ThreeD;
                     t.RotationX = (float)a[0];
@@ -522,6 +505,54 @@ namespace PptSelectionExport
             if (_items.Count == 0) return;
             foreach (Item i in _items) i.NewHeight = _items[0].Height;
             Apply(startUndo);
+        }
+
+        /// <summary>
+        /// How high the middle of the objects' thickness stands, as they were: halfway between the lowest bottom and the
+        /// highest top. What a turn turns about, and what Centre on Ground puts on the ground.
+        /// </summary>
+        public double CommonMiddle()
+        {
+            if (_items.Count == 0) return 0;
+            double bottom = double.MaxValue, top = double.MinValue;
+            foreach (Item i in _items)
+            {
+                top = Math.Max(top, i.Height);
+                bottom = Math.Min(bottom, i.Height - i.Depth - i.Bevel);
+            }
+            return (bottom + top) / 2;
+        }
+
+        /// <summary>
+        /// Centre on Ground: every height goes down by as much (their heights relative to each other stay), so that the middle
+        /// of the objects' thickness (CommonMiddle) is on the ground. PowerPoint turns an object about the point on the ground
+        /// in the middle of its frame, so from then on a turn is about the object's own middle without its frame moving, as in
+        /// ThreeD Tools' demonstrations, whose objects are built that way. Facing the slide with the usual camera nothing shows
+        /// (the objects move straight towards you); an object already turned would move along its own normal, so its frame
+        /// takes that back, once. Returns how far the heights went down (0: already there).
+        /// </summary>
+        public double CentreOnGround(Action startUndo)
+        {
+            double middle = CommonMiddle();
+            if (Math.Abs(middle) < 0.005) return 0;
+            foreach (KeyValuePair<PowerPoint.Shape, double[]> unit in TurnUnits())
+            {
+                try
+                {
+                    // the middle, now drawn this far from the point it turns about, is drawn on that point once it is on the ground
+                    PowerPoint.Shape s = unit.Key;
+                    double[] p = unit.Value;
+                    double[] by = ThreeDMath.Drawn(ThreeDMath.Matrix(p[0], p[1], p[2]), middle, s.Rotation, Lens(s, s.ThreeD));
+                    if (Math.Abs(by[0]) <= 1e-4 && Math.Abs(by[1]) <= 1e-4) continue;
+                    Begin(startUndo);
+                    if (Math.Abs(by[0]) > 1e-4) s.Left += (float)by[0];
+                    if (Math.Abs(by[1]) > 1e-4) s.Top += (float)by[1];
+                }
+                catch { }                           // the heights still change
+            }
+            foreach (Item i in _items) i.NewHeight = ClampHeight(i.Height - middle);
+            Apply(startUndo);
+            return middle;
         }
 
         /// <summary>
