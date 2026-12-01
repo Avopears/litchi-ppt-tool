@@ -77,6 +77,33 @@ namespace PptSelectionExport
             return Distance(other, near) < Distance(one, near) - 1e-9 ? other : one;
         }
 
+        /// <summary>
+        /// How far to move an object's frame on the slide, {x, y} in points, so that the middle of its solid stays where it
+        /// is drawn when its angles go from <paramref name="from"/> to <paramref name="to"/>. PowerPoint turns an object about
+        /// the point it stands on (the middle of its frame, at height 0), so a cube standing on the slide, which is all behind
+        /// its face, swings round its face instead of turning in place. Its middle is <paramref name="middle"/> points up the
+        /// object's own normal from that point: in the object's frame (z away from the face) at (0, 0, −middle), turned by M
+        /// to M · (0, 0, −middle) from the point, and drawn there by the object's camera (<paramref name="lens"/>) and its 2-D
+        /// rotation (<paramref name="rotation"/>, clockwise). The frame moves by as much as that middle would.
+        /// A turn about the object's own normal (Z) leaves the middle where it is, and so does an object as thick in front of
+        /// the ground as behind it.
+        /// </summary>
+        public static double[] Shift(double[] from, double[] to, double middle, double rotation, CameraLens lens)
+        {
+            double[] p = Drawn(Matrix(from[0], from[1], from[2]), middle, rotation, lens), q = Drawn(Matrix(to[0], to[1], to[2]), middle, rotation, lens);
+            return new[] { p[0] - q[0], p[1] - q[1] };
+        }
+
+        /// <summary>Where the middle of an object turned by <paramref name="m"/> is drawn on the slide, {x, y} from the point it turns about.</summary>
+        private static double[] Drawn(double[,] m, double middle, double rotation, CameraLens lens)
+        {
+            double x = -middle * m[0, 2], y = -middle * m[1, 2], z = -middle * m[2, 2], up = -z;
+            double k = lens.Distance > 0 && lens.Distance + z > 1 ? lens.Distance / (lens.Distance + z) : 1;
+            double sx = x * k + lens.SkewX * up, sy = y * k + lens.SkewY * up;
+            double r = Rad(rotation), c = Math.Cos(r), s = Math.Sin(r);
+            return new[] { sx * c - sy * s, sx * s + sy * c };
+        }
+
         /// <summary>How much an object's face turns towards the viewer: 1 straight on, 0 edge on, −1 from behind.</summary>
         public static double Facing(double x, double y)
         {
@@ -131,6 +158,55 @@ namespace PptSelectionExport
     }
 
     /// <summary>
+    /// How an object's camera draws a point of it that is off the slide's plane, measured for every preset camera with a
+    /// square at heights of −200, 0 and 200 pt and then turned (points are measured from where the object turns about, the
+    /// middle of its frame; "up" is towards the viewer). Parallel cameras (orthographic, all the isometric and off-axis
+    /// ones) draw a point where it is. The others:
+    /// - perspective: a point z points behind is drawn at d / (d + z) of its distance from the middle, d = 454 / tan(f / 2)
+    ///   for a field of view f (1096 pt for the usual 45°), whatever the size of the object or of the slide;
+    /// - oblique: a point 1 pt up is drawn 0.3 pt off towards the side opposite the camera's (TopLeft: down and to the
+    ///   right), on the shape, so that this turns with the shape's 2-D rotation.
+    /// The legacy cameras (PowerPoint 2003's 3-D styles) turn objects by rules of their own (a legacy perspective one leaves
+    /// out the Z angle, the side ones look past the shape's box, a 2-D rotation goes in differently): they are taken for
+    /// parallel ones, which is exact for Legacy Oblique Front on a shape not turned on the slide, and near for the rest.
+    /// </summary>
+    internal struct CameraLens
+    {
+        public double Distance;
+        public double SkewX, SkewY;
+
+        public static readonly CameraLens Parallel = new CameraLens();
+
+        private const double PerspectiveReach = 454, ObliqueSkew = 0.3;
+        private static readonly string[] Sides = { "TopLeft", "TopRight", "BottomLeft", "BottomRight", "Top", "Bottom", "Left", "Right" };
+        private static readonly int[] SideX = { -1, 1, -1, 1, 0, 0, -1, 1 }, SideY = { -1, -1, 1, 1, -1, 1, 0, 0 };
+
+        /// <summary>The lens of a camera with a field of view of <paramref name="fieldOfView"/>°.</summary>
+        public static CameraLens Of(Office.MsoPresetCamera camera, double fieldOfView)
+        {
+            string name = camera.ToString();
+            var lens = new CameraLens();
+            if (name.StartsWith("msoCameraPerspective", StringComparison.Ordinal))
+            {
+                if (fieldOfView >= 1 && fieldOfView <= 179) lens.Distance = PerspectiveReach / Math.Tan(fieldOfView * Math.PI / 360);
+            }
+            else if (name.StartsWith("msoCameraOblique", StringComparison.Ordinal))
+            {
+                // the side the camera looks from, from the end of its name: -1 left / top, +1 right / bottom
+                for (int i = 0; i < Sides.Length; i++)
+                {
+                    if (!name.EndsWith(Sides[i], StringComparison.Ordinal)) continue;
+                    double len = Math.Sqrt(SideX[i] * SideX[i] + SideY[i] * SideY[i]);
+                    lens.SkewX = -ObliqueSkew * SideX[i] / len;
+                    lens.SkewY = -ObliqueSkew * SideY[i] / len;
+                    break;
+                }
+            }
+            return lens;
+        }
+    }
+
+    /// <summary>
     /// The objects of a 3-D command: the selected shapes, with every group replaced by the shapes in
     /// it (PowerPoint's 3-D settings belong to those; a group passes them on to each of its shapes).
     ///
@@ -174,15 +250,13 @@ namespace PptSelectionExport
             foreach (PowerPoint.Shape s in StyleTools.Leaves(range))
             {
                 var item = new Item { Shape = s, Index = index++ };
+                double[] solid = Solid(s);
+                item.Height = solid[0];
+                item.Depth = solid[1];
+                item.Bevel = solid[2];
                 try
                 {
                     PowerPoint.ThreeDFormat t = s.ThreeD;
-                    float z = t.Z;
-                    bool own = z > -1e9f;           // int.MinValue: no height or depth of its own yet
-                    item.Height = own ? z : 0;
-                    item.Depth = own ? t.Depth : 0;
-                    if (t.BevelTopType != Office.MsoBevelType.msoBevelNone && t.BevelTopType != Office.MsoBevelType.msoBevelTypeMixed) item.Bevel += Math.Max(0, t.BevelTopDepth);
-                    if (t.BevelBottomType != Office.MsoBevelType.msoBevelNone && t.BevelBottomType != Office.MsoBevelType.msoBevelTypeMixed) item.Bevel += Math.Max(0, t.BevelBottomDepth);
                     if (t.Visible == Office.MsoTriState.msoTrue)
                     {
                         item.X = t.RotationX; item.Y = t.RotationY; item.Z = t.RotationZ;
@@ -199,6 +273,50 @@ namespace PptSelectionExport
                 item.NewDepth = item.Depth;
                 _items.Add(item);
             }
+        }
+
+        /// <summary>
+        /// {height, depth, bevels} of a shape, in points: its top, how far its solid goes back from there, and the bevels'
+        /// depths on top of that. A shape that never had a height or a depth reads int.MinValue for its height (and a depth
+        /// of 36 that is not drawn): 0, 0.
+        /// </summary>
+        private static double[] Solid(PowerPoint.Shape s)
+        {
+            var solid = new double[3];
+            try
+            {
+                PowerPoint.ThreeDFormat t = s.ThreeD;
+                float z = t.Z;
+                bool own = z > -1e9f;
+                solid[0] = own ? z : 0;
+                solid[1] = own ? t.Depth : 0;
+                if (t.BevelTopType != Office.MsoBevelType.msoBevelNone && t.BevelTopType != Office.MsoBevelType.msoBevelTypeMixed) solid[2] += Math.Max(0, t.BevelTopDepth);
+                if (t.BevelBottomType != Office.MsoBevelType.msoBevelNone && t.BevelBottomType != Office.MsoBevelType.msoBevelTypeMixed) solid[2] += Math.Max(0, t.BevelBottomDepth);
+            }
+            catch { }
+            return solid;
+        }
+
+        /// <summary>
+        /// How high the middle of an object's solid stands on its own normal, in points: halfway between its bottom and its
+        /// top; for a group, between the lowest bottom and the highest top of its shapes (they keep their heights in the
+        /// group's scene).
+        /// </summary>
+        private static double Middle(PowerPoint.Shape s)
+        {
+            var shapes = new List<PowerPoint.Shape>();
+            bool group = false;
+            try { group = s.Type == Office.MsoShapeType.msoGroup; } catch { }
+            if (group) foreach (PowerPoint.Shape item in s.GroupItems) shapes.Add(item);
+            else shapes.Add(s);
+            double bottom = double.MaxValue, top = double.MinValue;
+            foreach (PowerPoint.Shape item in shapes)
+            {
+                double[] solid = Solid(item);
+                top = Math.Max(top, solid[0]);
+                bottom = Math.Min(bottom, solid[0] - solid[1] - solid[2]);
+            }
+            return bottom > top ? 0 : (bottom + top) / 2;
         }
 
         public int Count { get { return _items.Count; } }
@@ -266,9 +384,12 @@ namespace PptSelectionExport
         // ------------------------------------------------------------ turning
 
         /// <summary>
-        /// Turns every object by <paramref name="degrees"/> about its own <paramref name="axis"/>.
-        /// A group turns as one piece, about its own axes: PowerPoint gives a group its own 3-D scene, in which
-        /// the shapes keep their thickness and heights, so a stack turns as a whole (measured: turned shape by shape,
+        /// Turns every object by <paramref name="degrees"/> about its own <paramref name="axis"/>, through its own middle:
+        /// PowerPoint turns an object about the point it stands on, so each turn also moves the object's frame on the slide
+        /// by as much as its middle would have moved (ThreeDMath.Shift). A cube standing on the slide then turns in place
+        /// instead of swinging round its face; its height and thickness are not touched.
+        /// A group turns as one piece, about its own axes and its own middle: PowerPoint gives a group its own 3-D scene, in
+        /// which the shapes keep their thickness and heights, so a stack turns as a whole (measured: turned shape by shape,
         /// two halves of a plane came apart). Not when the shapes in it are turned each their own way, as the faces
         /// of a box: the group's turn would put every one of them at its angles; then each turns about its own axes.
         /// Returns how many objects could not be turned (PowerPoint gives tables no 3-D rotation).
@@ -281,13 +402,24 @@ namespace PptSelectionExport
                 double[] a = ThreeDMath.Spin(unit.Value, axis, degrees);
                 try
                 {
+                    PowerPoint.Shape s = unit.Key;
+                    double middle = Middle(s);
                     Begin(startUndo);
-                    PowerPoint.ThreeDFormat t = unit.Key.ThreeD;
+                    PowerPoint.ThreeDFormat t = s.ThreeD;
                     t.RotationX = (float)a[0];
                     t.RotationY = (float)a[1];
                     t.RotationZ = (float)a[2];
-                    if (Math.Abs(ThreeDMath.Wrap(t.RotationX - a[0])) > 0.01 || Math.Abs(ThreeDMath.Wrap(t.RotationY - a[1])) > 0.01
-                        || Math.Abs(ThreeDMath.Wrap(t.RotationZ - a[2])) > 0.01) skipped++;
+                    var now = new double[] { t.RotationX, t.RotationY, t.RotationZ };
+                    if (Math.Abs(ThreeDMath.Wrap(now[0] - a[0])) > 0.01 || Math.Abs(ThreeDMath.Wrap(now[1] - a[1])) > 0.01
+                        || Math.Abs(ThreeDMath.Wrap(now[2] - a[2])) > 0.01) { skipped++; continue; }
+                    if (Math.Abs(middle) < 0.005) continue;
+                    try
+                    {
+                        double[] by = ThreeDMath.Shift(unit.Value, now, middle, s.Rotation, Lens(s, t));
+                        if (Math.Abs(by[0]) > 1e-4) s.Left += (float)by[0];
+                        if (Math.Abs(by[1]) > 1e-4) s.Top += (float)by[1];
+                    }
+                    catch { }                       // turned all the same, about the point it stands on
                 }
                 catch { skipped++; }
             }
@@ -302,6 +434,16 @@ namespace PptSelectionExport
                 catch { }
             }
             return skipped;
+        }
+
+        /// <summary>How the camera of <paramref name="s"/> draws it; a parallel one when it cannot be read.</summary>
+        private static CameraLens Lens(PowerPoint.Shape s, PowerPoint.ThreeDFormat t)
+        {
+            try
+            {
+                return CameraLens.Of(t.PresetCamera, t.FieldOfView);
+            }
+            catch { return CameraLens.Parallel; }
         }
 
         /// <summary>What a turn turns, with the angles it starts from: each shape selected, and each group as one piece unless its shapes are turned each their own way.</summary>

@@ -36,8 +36,8 @@ namespace PptSelectionExport
         private const string AlignRefEn = " One object on its own is aligned to the slide. With Align to Object on, the first object you selected stays put and the others align to it.";
 
         // the part the three turning tooltips share
-        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴。每次转的角度在“步长”里选。组合作为一个整体转，里面各层的厚度和高度跟着一起转（组合里的对象各自转成不同角度时，就各自绕自己的轴转）；选了多个对象时，每个对象各自绕自己的轴转，想一起转就先组合。每次单击都可以用 Ctrl+Z 撤销。";
-        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's. Choose how far in Step. A group turns as one piece, its layers keeping their thickness and heights (when the shapes in it are turned each their own way, each turns about its own axes). Several objects selected each turn about their own axes: group them to turn them as one. Ctrl+Z undoes each click.";
+        private const string SpinRefZh = "\n\n和 PowerPoint 自带的三维旋转不同：对象已经转过之后，它仍然绕自己的轴转，而不是绕屏幕的轴；而且是绕物体自己的中心转，立方体这类有厚度的物体在原地转，不会绕着正面甩出去。每次转的角度在“步长”里选。组合作为一个整体绕自己的中心转，里面各层的厚度和高度跟着一起转（组合里的对象各自转成不同角度时，就各自绕自己的轴转）；选了多个对象时，每个对象各自绕自己的轴转，想一起转就先组合。每次单击都可以用 Ctrl+Z 撤销。";
+        private const string SpinRefEn = "\n\nUnlike PowerPoint's own 3-D rotation, an object that is already turned still turns about its own axis, not about the screen's, and it turns about its own middle: a thick object such as a cube turns in place instead of swinging round its face. Choose how far in Step. A group turns as one piece about its own middle, its layers keeping their thickness and heights (when the shapes in it are turned each their own way, each turns about its own axes). Several objects selected each turn about their own axes: group them to turn them as one. Ctrl+Z undoes each click.";
 
         // the part every boolean tooltip shares
         private const string MergeRefZh = "结果沿用第一个选中的形状的格式（填充、线条）：先单击它，再按住 Shift 或 Ctrl 单击其他形状。至少选 2 个形状。";

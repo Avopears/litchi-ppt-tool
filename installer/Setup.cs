@@ -28,8 +28,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Litchi PPT Tool Setup")]
 [assembly: AssemblyDescription("Installer for the PowerPoint add-in Litchi PPT Tool")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.3.0")]
-[assembly: AssemblyFileVersion("1.12.3.0")]
+[assembly: AssemblyVersion("1.12.4.0")]
+[assembly: AssemblyFileVersion("1.12.4.0")]
 
 namespace PptSelectionExportSetup
 {

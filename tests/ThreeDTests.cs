@@ -32,6 +32,8 @@ namespace PptSelectionExport
                 Clear(slide);
                 GroupTurns(slide);
                 Clear(slide);
+                Middles(slide);
+                Clear(slide);
                 MeasuredPoses(slide);
                 Clear(slide);
                 Heights(slide);
@@ -116,6 +118,52 @@ namespace PptSelectionExport
                 && ThreeDSelection.TryParse("20 磅", false, -2880, 2880, out e) && Near(e.Value, 20)
                 && ThreeDSelection.TryParse("50%", true, 0, 9600, out e) && e.Percent && Near(e.Value, 0.5)
                 && ThreeDSelection.TryParse("", false, 0, 9600, out e) && !e.Given);
+            // turning about the middle: how far the frame moves
+            double worstZ = 0, worstBackShift = 0;
+            for (int n = 0; n < 100; n++)
+            {
+                var a = new[] { angle(), angle(), angle() };
+                double mid = rnd.NextDouble() * 200 - 100, rot = angle(), d = Math.Round(rnd.NextDouble() * 120 - 60, 1);
+                // parallel, perspective at 45° and 80°, oblique
+                CameraLens far = n % 4 == 0 ? CameraLens.Parallel : n % 4 == 1 ? CameraLens.Of(Office.MsoPresetCamera.msoCameraPerspectiveFront, 45)
+                    : n % 4 == 2 ? CameraLens.Of(Office.MsoPresetCamera.msoCameraObliqueTopLeft, 45) : CameraLens.Of(Office.MsoPresetCamera.msoCameraPerspectiveFront, 80);
+                double[] zs = ThreeDMath.Shift(a, ThreeDMath.Spin(a, SpinAxis.Z, d), mid, rot, far);
+                worstZ = Math.Max(worstZ, Math.Abs(zs[0]) + Math.Abs(zs[1]));
+                foreach (SpinAxis axis in new[] { SpinAxis.X, SpinAxis.Y })
+                {
+                    double[] b = ThreeDMath.Spin(a, axis, d);
+                    double[] there = ThreeDMath.Shift(a, b, mid, rot, far), back = ThreeDMath.Shift(b, ThreeDMath.Spin(b, axis, -d), mid, rot, far);
+                    worstBackShift = Math.Max(worstBackShift, Math.Abs(there[0] + back[0]) + Math.Abs(there[1] + back[1]));
+                }
+            }
+            Check("a turn about the object's own normal (Z) does not move it; turning there and back moves it back", worstZ < 1e-9 && worstBackShift < 1e-9,
+                worstZ + " " + worstBackShift);
+            // a cube 100 pt thick standing on the slide (middle 50 pt behind it), X +30° from straight on: its face turns right,
+            // its middle swings 50 sin 30° = 25 pt to the left, so the frame goes 25 pt right; with a 2-D rotation of 90°, down
+            double[] cube = ThreeDMath.Shift(new double[3], new double[] { 30, 0, 0 }, -50, 0, CameraLens.Parallel);
+            double[] cube90 = ThreeDMath.Shift(new double[3], new double[] { 30, 0, 0 }, -50, 90, CameraLens.Parallel);
+            double[] up = ThreeDMath.Shift(new double[3], new double[] { 0, 30, 0 }, -50, 0, CameraLens.Parallel);
+            double[] none = ThreeDMath.Shift(new double[] { 10, 20, 30 }, new double[] { 50, -20, 30 }, 0, 0, CameraLens.Parallel);
+            Check("a cube standing on the slide: X +30° moves the frame 25 pt right (down when turned 90° on the slide), Y +30° 25 pt down; a solid as thick in front as behind does not move",
+                Near(cube[0], 25) && Near(cube[1], 0) && Near(cube90[0], 0) && Near(cube90[1], 25) && Near(up[0], 0) && Near(up[1], 25) && Near(none[0], 0) && Near(none[1], 0),
+                string.Join(",", cube) + " / " + string.Join(",", cube90) + " / " + string.Join(",", up) + " / " + string.Join(",", none));
+            // a perspective camera draws the middle, now 173 pt nearer, larger: 100 pt across becomes 100 · d / (d − 173)
+            CameraLens p45 = CameraLens.Of(Office.MsoPresetCamera.msoCameraPerspectiveFront, 45);
+            double d45 = p45.Distance;
+            double[] nearer = ThreeDMath.Shift(new double[3], new double[] { 30, 0, 0 }, 200, 0, p45);
+            Check("perspective: the camera 454 / tan(fov / 2) away (1096 pt at 45°); a middle that comes nearer is drawn further out",
+                Math.Abs(d45 - 1096.06) < 0.1 && Near(nearer[0], -100 * d45 / (d45 - 200 * Math.Cos(Math.PI / 6))) && Near(nearer[1], 0),
+                d45 + " / " + string.Join(",", nearer));
+            Func<CameraLens, string> show = l => string.Format("{0:0.#} {1:0.###},{2:0.###}", l.Distance, l.SkewX, l.SkewY);
+            Func<CameraLens, bool> flat = l => l.Distance == 0 && l.SkewX == 0 && l.SkewY == 0;
+            CameraLens ortho = CameraLens.Of(Office.MsoPresetCamera.msoCameraOrthographicFront, 45), iso = CameraLens.Of(Office.MsoPresetCamera.msoCameraIsometricOffAxis2Top, 45);
+            CameraLens obl = CameraLens.Of(Office.MsoPresetCamera.msoCameraObliqueTopLeft, 45), oblTop = CameraLens.Of(Office.MsoPresetCamera.msoCameraObliqueTop, 45);
+            CameraLens legObl = CameraLens.Of(Office.MsoPresetCamera.msoCameraLegacyObliqueBottomRight, 45), legPer = CameraLens.Of(Office.MsoPresetCamera.msoCameraLegacyPerspectiveTopLeft, 65);
+            double h = 0.3 / Math.Sqrt(2);
+            Check("cameras as measured: parallel ones draw a point where it is; oblique ones 0.3 pt off for 1 pt up; legacy ones taken for parallel",
+                flat(ortho) && flat(iso) && Near(obl.SkewX, h) && Near(obl.SkewY, h) && obl.Distance == 0 && Near(oblTop.SkewX, 0) && Near(oblTop.SkewY, 0.3) && flat(legObl) && flat(legPer),
+                string.Join(" | ", new[] { show(ortho), show(iso), show(obl), show(oblTop), show(legObl), show(legPer) }));
+
             Check("refused: words, % where not taken, out of range",
                 !ThreeDSelection.TryParse("abc", false, 0, 9600, out e) && !ThreeDSelection.TryParse("50%", false, -2880, 2880, out e)
                 && !ThreeDSelection.TryParse("-1", false, 0, 9600, out e) && !ThreeDSelection.TryParse("3000", false, -2880, 2880, out e));
@@ -302,6 +350,175 @@ namespace PptSelectionExport
                 }
                 return span;
             }
+        }
+
+        // ------------------------------------------------------------ turning about the middle
+
+        /// <summary>
+        /// PowerPoint turns an object about the point it stands on (the middle of its frame, at height 0). A cube standing on
+        /// the slide (height 0 and as thick as it is wide, so all of it behind its face: the cube the user tried) swung round
+        /// its face on X and Y. Each click now moves the frame so that the middle of the solid stays where it is drawn. A cube
+        /// or a slab drawn in parallel is symmetric about its middle, so the middle of what is drawn is where its middle is.
+        /// </summary>
+        private static void Middles(PowerPoint.Slide slide)
+        {
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            PowerPoint.Shape s = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 50, sh / 2 - 50, 100, 100);
+            s.Line.Visible = F;
+            s.ThreeD.Depth = 100;
+            s.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat;     // no face lit near white: the outline is all drawn
+            PowerPoint.ShapeRange one = slide.Shapes.Range(new object[] { s.Name });
+            float left = s.Left, top = s.Top;
+            // the user's cube: X 31.49°, Y −33.67°, Z −31.75°
+            var starts = new[] { new double[] { 0, 0, 0 }, new double[] { 25, 15, 0 }, new double[] { -30, 20, 40 }, new double[] { 31.49, -33.67, -31.75 },
+                                 new double[] { 40, -25, -60 } };
+            double worst = 0, moved = 0;
+            string where = "";
+            int entries = 0;
+            bool oneStep = true;
+            foreach (double[] start in starts)
+                foreach (SpinAxis axis in new[] { SpinAxis.X, SpinAxis.Y, SpinAxis.Z })
+                    foreach (int sign in new[] { 1, -1 })
+                    {
+                        s.Left = left; s.Top = top;
+                        s.ThreeD.RotationX = (float)start[0]; s.ThreeD.RotationY = (float)start[1]; s.ThreeD.RotationZ = (float)start[2];
+                        double[] before = Centre(slide);
+                        entries = 0;
+                        new ThreeDSelection(one).Spin(axis, sign * 30, delegate { entries++; });
+                        if (entries != 1) oneStep = false;
+                        double[] after = Centre(slide);
+                        moved = Math.Max(moved, Math.Abs(s.Left - left) + Math.Abs(s.Top - top));
+                        double e = Math.Max(Math.Abs(after[0] - before[0]), Math.Abs(after[1] - before[1]));
+                        if (e > worst)
+                        {
+                            worst = e;
+                            where = string.Format("{0} {1}30° from {2}: drawn middle {3:0.#},{4:0.#} -> {5:0.#},{6:0.#}", axis, sign > 0 ? "+" : "-", string.Join(",", start),
+                                before[0], before[1], after[0], after[1]);
+                        }
+                    }
+            Check("a cube standing on the slide turns in place: the middle of what is drawn stays where it was (X, Y and Z, both ways, from turned poses)",
+                worst < 1 && moved > 20 && oneStep, string.Format("worst {0:0.##} pt ({1}); frame moved up to {2:0.#} pt; one undo step each: {3}", worst, where, moved, oneStep));
+
+            // with a 2-D rotation as well
+            s.Left = left; s.Top = top;
+            s.ThreeD.RotationX = 25; s.ThreeD.RotationY = 15; s.ThreeD.RotationZ = 0;
+            s.Rotation = 30;
+            double worst2 = 0;
+            foreach (SpinAxis axis in new[] { SpinAxis.X, SpinAxis.Y })
+            {
+                double[] before = Centre(slide);
+                new ThreeDSelection(one).Spin(axis, 40, null);
+                double[] after = Centre(slide);
+                worst2 = Math.Max(worst2, Math.Max(Math.Abs(after[0] - before[0]), Math.Abs(after[1] - before[1])));
+            }
+            Check("turned on the slide as well (2-D rotation 30°), it still turns in place", worst2 < 1, worst2.ToString("0.##"));
+            s.Delete();
+
+            // a slab standing above the ground: 20 pt thick, its top 40 pt up, its middle 30 pt in front of the slide
+            PowerPoint.Shape slab = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 80, sh / 2 - 40, 160, 80);
+            slab.Line.Visible = F;
+            slab.ThreeD.Depth = 20; slab.ThreeD.Z = 40;
+            slab.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat;
+            double worst3 = 0;
+            foreach (SpinAxis axis in new[] { SpinAxis.X, SpinAxis.Y, SpinAxis.X })
+            {
+                double[] before = Centre(slide);
+                new ThreeDSelection(slide.Shapes.Range(new object[] { slab.Name })).Spin(axis, 35, null);
+                double[] after = Centre(slide);
+                worst3 = Math.Max(worst3, Math.Max(Math.Abs(after[0] - before[0]), Math.Abs(after[1] - before[1])));
+            }
+            Check("a slab above the ground turns in place too, its height and thickness kept", worst3 < 1 && Near(slab.ThreeD.Z, 40) && Near(slab.ThreeD.Depth, 20),
+                string.Format("{0:0.##} pt; height {1}, thickness {2}", worst3, slab.ThreeD.Z, slab.ThreeD.Depth));
+            slab.Delete();
+
+            // a group: two layers 20 pt thick, one on the ground and one 40 pt up, turned as one about the middle of the two
+            PowerPoint.Shape lo = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 60, sh / 2 - 60, 120, 120);
+            PowerPoint.Shape hi = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, sw / 2 - 60, sh / 2 - 60, 120, 120);
+            lo.Line.Visible = F; hi.Line.Visible = F;
+            lo.ThreeD.Depth = 20; lo.ThreeD.Z = 0; hi.ThreeD.Depth = 20; hi.ThreeD.Z = 40;
+            lo.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat; hi.ThreeD.PresetLighting = Office.MsoLightRigType.msoLightRigFlat;
+            PowerPoint.Shape grp = slide.Shapes.Range(new object[] { lo.Name, hi.Name }).Group();
+            double worst4 = 0;
+            foreach (SpinAxis axis in new[] { SpinAxis.X, SpinAxis.Y, SpinAxis.X })
+            {
+                double[] before = Centre(slide);
+                new ThreeDSelection(slide.Shapes.Range(new object[] { grp.Name })).Spin(axis, 40, null);
+                double[] after = Centre(slide);
+                worst4 = Math.Max(worst4, Math.Max(Math.Abs(after[0] - before[0]), Math.Abs(after[1] - before[1])));
+            }
+            Check("a group turns in place about the middle of all its layers", worst4 < 1.5 && grp.ThreeD.Visible == T, worst4.ToString("0.##"));
+            grp.Delete();
+
+            // other cameras: a small square 200 pt off the ground, away from the middle of the slide, turned three times. Each
+            // camera draws it somewhere else (perspective nearer things larger, oblique ones skewed with the shape), so each needs
+            // its own sums: taken for a parallel camera it would be off by "miss"
+            var cases = new[]
+            {
+                new object[] { Office.MsoPresetCamera.msoCameraPerspectiveFront, 45f, 0f }, new object[] { Office.MsoPresetCamera.msoCameraPerspectiveFront, 80f, 0f },
+                new object[] { Office.MsoPresetCamera.msoCameraPerspectiveRelaxed, 45f, 30f }, new object[] { Office.MsoPresetCamera.msoCameraIsometricTopUp, 0f, 0f },
+                new object[] { Office.MsoPresetCamera.msoCameraObliqueTopLeft, 0f, 0f }, new object[] { Office.MsoPresetCamera.msoCameraObliqueTop, 0f, 30f },
+                new object[] { Office.MsoPresetCamera.msoCameraObliqueBottomRight, 0f, 30f }, new object[] { Office.MsoPresetCamera.msoCameraLegacyObliqueFront, 0f, 0f },
+            };
+            double worst5 = 0;
+            var seen5 = new System.Text.StringBuilder();
+            bool discerning = true;
+            foreach (object[] c in cases)
+            {
+                var camera = (Office.MsoPresetCamera)c[0];
+                float fov = (float)c[1], rot = (float)c[2];
+                PowerPoint.Shape tile = slide.Shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle, 330, 200, 24, 24);
+                tile.Line.Visible = F;
+                tile.Rotation = rot;
+                tile.ThreeD.SetPresetCamera(camera);
+                if (fov > 0) tile.ThreeD.FieldOfView = fov;
+                tile.ThreeD.RotationX = 0; tile.ThreeD.RotationY = 0; tile.ThreeD.RotationZ = 0;
+                tile.ThreeD.Z = 200;
+                double worstHere = 0, miss = 0;
+                foreach (double[] turn in new[] { new double[] { 0, 30 }, new double[] { 1, 30 }, new double[] { 0, -20 } })
+                {
+                    double[] pose = { tile.ThreeD.RotationX, tile.ThreeD.RotationY, tile.ThreeD.RotationZ };
+                    double[] before = Centre(slide);
+                    new ThreeDSelection(slide.Shapes.Range(new object[] { tile.Name })).Spin(turn[0] == 0 ? SpinAxis.X : SpinAxis.Y, turn[1], null);
+                    double[] after = Centre(slide);
+                    worstHere = Math.Max(worstHere, Math.Max(Math.Abs(after[0] - before[0]), Math.Abs(after[1] - before[1])));
+                    double[] now = { tile.ThreeD.RotationX, tile.ThreeD.RotationY, tile.ThreeD.RotationZ };
+                    CameraLens lens = CameraLens.Of(tile.ThreeD.PresetCamera, tile.ThreeD.FieldOfView);
+                    double[] p = ThreeDMath.Shift(pose, now, 200, rot, CameraLens.Parallel), q = ThreeDMath.Shift(pose, now, 200, rot, lens);
+                    miss = Math.Max(miss, Math.Max(Math.Abs(p[0] - q[0]), Math.Abs(p[1] - q[1])));
+                }
+                CameraLens own = CameraLens.Of(camera, fov);
+                if ((own.Distance != 0 || own.SkewX != 0 || own.SkewY != 0) && miss < 5) discerning = false;
+                worst5 = Math.Max(worst5, worstHere);
+                seen5.AppendFormat("{0}{1}{2}: {3:0.##} (miss {4:0.#}); ", camera.ToString().Replace("msoCamera", ""), fov > 0 ? " " + fov + "°" : "", rot != 0 ? " turned " + rot + "°" : "", worstHere, miss);
+                tile.Delete();
+            }
+            Check("every kind of camera (perspective, isometric, oblique, legacy oblique front; with 2-D rotations): a square 200 pt up turns in place",
+                worst5 < 1 && discerning, seen5.ToString());
+        }
+
+        /// <summary>The middle of everything drawn on the slide, in points (the slide exported at 2 px a point).</summary>
+        private static double[] Centre(PowerPoint.Slide slide)
+        {
+            const int scale = 2;
+            float sw = slide.Parent.PageSetup.SlideWidth, sh = slide.Parent.PageSetup.SlideHeight;
+            string png = Path.Combine(dir, "middle.png");
+            slide.Export(png, "PNG", (int)(sw * scale), (int)(sh * scale));
+            int l = int.MaxValue, t = int.MaxValue, r = -1, b = -1;
+            using (var bmp = new Bitmap(png))
+            {
+                BitmapData data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                var px = new int[bmp.Width * bmp.Height];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+                bmp.UnlockBits(data);
+                for (int y = 0; y < bmp.Height; y++)
+                    for (int x = 0; x < bmp.Width; x++)
+                    {
+                        int c = px[y * bmp.Width + x];
+                        if (((c >> 16) & 255) > 235 && ((c >> 8) & 255) > 235 && (c & 255) > 235) continue;
+                        l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y);
+                    }
+            }
+            return r < 0 ? new double[] { double.NaN, double.NaN } : new[] { (l + r + 1) / 2.0 / scale, (t + b + 1) / 2.0 / scale };
         }
 
         // ------------------------------------------------------------ the whole 3-D pose, measured

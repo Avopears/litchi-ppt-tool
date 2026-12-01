@@ -21,7 +21,7 @@ alternative to paid 3-D add-ins such as ThreeD Tools for these tasks.
 | Style | Fill colour, outline colour, weight, dashes, cap type |
 | Shape and Font | Match corners, set a corner radius in points; width and height in centimetres, same size; a searchable font list, font size |
 | Matrix | Matrix Layout: arrange objects in rows and columns; Matrix Cut: cut a picture into rows and columns |
-| 3D | Turn X / Y / Z about the object's own axes (PowerPoint's own 3-D rotation stops doing that once an object is turned); thickness; height (showing how far the top and the bottom are from the ground); stack, stack with gaps (exploded views), same height, order by height; a group turns as one piece |
+| 3D | Turn X / Y / Z about the object's own axes and through its own middle (PowerPoint's own 3-D rotation stops turning about the object's axes once it is turned, and swings a thick object round its face); thickness; height (showing how far the top and the bottom are from the ground); stack, stack with gaps (exploded views), same height, order by height; a group turns as one piece |
 | Symbols | A symbol library in a pane on the right: about 60 schematic symbols drawn the standard way (IEEE / IEC): resistors, capacitors, inductors, sources and meters, diodes, BJTs, MOSFETs, op-amps, logic gates, flip-flops, filters, mixers, antennas; searchable; a click puts one on the slide as editable PowerPoint shapes, with the line weight and size you choose |
 | Slide | Slide size in centimetres, the content scaled to fit; Continuous Scroll: scroll the slides one under the other in Normal view, like a PDF reader (off at first) |
 | File | Slim Down: compress the pictures into a smaller copy of the presentation |

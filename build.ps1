@@ -29,7 +29,8 @@ $src = Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { $_.
 if ($LASTEXITCODE -ne 0) { throw '编译失败。' }
 Write-Host "编译完成：$out"
 
-# 安装程序：把上面的 DLL 作为资源打进一个 exe，文件名带版本号（Litchi-Setup-1.4.1.exe）
+# 安装程序：把上面的 DLL 作为资源打进一个 exe，文件名带版本号（Litchi-Setup-1.4.1.exe）。
+# 旧版本的安装包留在 dist 里不删；同一个版本号再编译，只覆盖这个版本自己的安装包。
 function Get-Version([string]$file) {
     $m = [regex]::Match((Get-Content $file -Raw -Encoding UTF8), 'AssemblyVersion\("(\d+\.\d+\.\d+)')
     if (-not $m.Success) { throw "在 $file 里找不到版本号。" }
@@ -38,7 +39,6 @@ function Get-Version([string]$file) {
 $version = Get-Version (Join-Path $root 'installer\Setup.cs')
 $addinVersion = Get-Version (Join-Path $root 'src\Connect.cs')
 if ($version -ne $addinVersion) { throw "版本号不一致：安装程序 $version，插件 $addinVersion。请把 installer\Setup.cs 和 src\Connect.cs 改成同一个版本。" }
-Get-ChildItem $dist -Filter 'Litchi-Setup*.exe' | Remove-Item -Force     # 只保留当前版本的安装包
 $setup = Join-Path $dist "Litchi-Setup-$version.exe"
 & $csc /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /warn:4 `
     "/out:$setup" "/win32icon:$(Join-Path $root 'installer\setup.ico')" `
