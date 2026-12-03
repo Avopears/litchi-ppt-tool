@@ -3,7 +3,7 @@
 # It starts PowerPoint, builds throw-away presentations, exports many kinds of selections,
 # aligns and distributes shapes (comparing with PowerPoint's own commands) and prints one line
 # per case. Exported files are written to tests\out. "align" runs everything but the export tests;
-# "align corner", "align matrix", "align size", "align slim", "align threed" or "align symbols" runs only the named suite.
+# "align corner", "align matrix", "align size", "align slim", "align threed", "align symbols" or "align style" runs only the named suite.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 

@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.5.0")]
-[assembly: AssemblyFileVersion("1.12.5.0")]
+[assembly: AssemblyVersion("1.12.6.0")]
+[assembly: AssemblyFileVersion("1.12.6.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport

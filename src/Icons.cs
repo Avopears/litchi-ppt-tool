@@ -965,13 +965,16 @@ namespace PptSelectionExport
             return bmp;
         }
 
-        /// <summary>Dash and gap lengths in multiples of the line weight (Office's proportions); null = solid.</summary>
+        /// <summary>
+        /// Dash and gap lengths in multiples of the line weight, as PowerPoint draws what its Dashes menu sets (Round Dot
+        /// sysDot 1:1, Square Dot sysDash 3:1); null = solid.
+        /// </summary>
         private static float[] DashPattern(DashKind dash)
         {
             switch (dash)
             {
                 case DashKind.RoundDot: return new[] { 1f, 1f };
-                case DashKind.SquareDot: return new[] { 1f, 1f };
+                case DashKind.SquareDot: return new[] { 3f, 1f };
                 case DashKind.Dash: return new[] { 4f, 3f };
                 case DashKind.DashDot: return new[] { 4f, 3f, 1f, 3f };
                 case DashKind.LongDash: return new[] { 8f, 3f };

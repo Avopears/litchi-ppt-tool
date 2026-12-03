@@ -80,6 +80,7 @@ namespace PptSelectionExport
                     }
                 }
                 Check("all 8 dash styles on line, shape, group member", dashesOk, detail);
+                MenuDashes(pres);
 
                 // ---- shapes inside a group, selected on their own (what Selection.ChildShapeRange gives)
                 n = StyleTools.SetFill(grp.GroupItems.Range(new object[] { 1 }), pink);
@@ -107,6 +108,50 @@ namespace PptSelectionExport
                 pres.Saved = T;
                 pres.Close();
             }
+        }
+
+        /// <summary>
+        /// The file must hold what PowerPoint's own Dashes menu writes for each item (measured by applying the menu's items
+        /// through UI Automation): Round Dot sysDot, Square Dot sysDash, ..., and the line's cap as it was (the menu never
+        /// touches it). Lines with no cap, a round one and a square one; the slide is saved to a copy and its XML read.
+        /// </summary>
+        private static void MenuDashes(PowerPoint.Presentation pres)
+        {
+            string[] menu = { "solid", "sysDot", "sysDash", "dash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot" };
+            string[] caps = { "", "rnd", "sq" };
+            PowerPoint.Slide slide = pres.Slides.Add(pres.Slides.Count + 1, PowerPoint.PpSlideLayout.ppLayoutBlank);
+            for (int i = 0; i < StyleTools.Dashes.Length; i++)
+                for (int c = 0; c < caps.Length; c++)
+                {
+                    PowerPoint.Shape l = slide.Shapes.AddLine(40 + c * 300, 30 + i * 50, 300 + c * 300, 30 + i * 50);
+                    l.Name = "dash " + i + " " + c;
+                    l.Line.Weight = 6;
+                    // the object model's old dots set a round or a square cap: that gives the lines their caps
+                    if (c == 1) l.Line.DashStyle = Office.MsoLineDashStyle.msoLineRoundDot;
+                    if (c == 2) l.Line.DashStyle = Office.MsoLineDashStyle.msoLineSquareDot;
+                    StyleTools.SetDash(slide.Shapes.Range(new object[] { l.Name }), StyleTools.Dashes[i]);
+                }
+            string copy = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "litchi-dashes-" + Guid.NewGuid().ToString("N") + ".pptx");
+            string xml;
+            pres.SaveCopyAs(copy);
+            try
+            {
+                using (var zip = new System.IO.Compression.ZipArchive(System.IO.File.OpenRead(copy), System.IO.Compression.ZipArchiveMode.Read))
+                using (var r = new System.IO.StreamReader(zip.GetEntry("ppt/slides/slide" + slide.SlideIndex + ".xml").Open()))
+                    xml = r.ReadToEnd();
+            }
+            finally { try { System.IO.File.Delete(copy); } catch { } }
+            string wrong = "";
+            for (int i = 0; i < StyleTools.Dashes.Length; i++)
+                for (int c = 0; c < caps.Length; c++)
+                {
+                    var sp = System.Text.RegularExpressions.Regex.Match(xml, "<p:cxnSp>(?:(?!</p:cxnSp>).)*?name=\"dash " + i + " " + c + "\".*?</p:cxnSp>");
+                    var ln = System.Text.RegularExpressions.Regex.Match(sp.Value, "<a:ln( [^>]*)?>.*?</a:ln>");
+                    string dash = System.Text.RegularExpressions.Regex.Match(ln.Value, "prstDash val=\"([^\"]+)\"").Groups[1].Value;
+                    string cap = System.Text.RegularExpressions.Regex.Match(ln.Groups[1].Value, "cap=\"([^\"]+)\"").Groups[1].Value;
+                    if (dash != menu[i] || cap != caps[c]) wrong += string.Format("{0} on cap '{1}': {2} cap '{3}'; ", StyleTools.Dashes[i], caps[c], dash, cap);
+                }
+            Check("dashes as PowerPoint's menu writes them, caps kept", wrong.Length == 0, wrong);
         }
 
         private static bool Near(double a, double b) { return Math.Abs(a - b) < 0.011; }

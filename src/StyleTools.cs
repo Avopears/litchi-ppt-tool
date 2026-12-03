@@ -134,12 +134,19 @@ namespace PptSelectionExport
             return s.Type == Office.MsoShapeType.msoLine || s.Connector == True;
         }
 
+        /// <summary>
+        /// What PowerPoint's own Dashes menu sets, item by item (measured by applying each item through UI Automation and
+        /// reading the saved file): Round Dot sysDot, Square Dot sysDash, then dash, dashDot, lgDash, lgDashDot,
+        /// lgDashDotDot; no item touches the line's cap. The object model's msoLineRoundDot / msoLineSquareDot are the old
+        /// ones: they write "dot" (gaps three times as long, so half as dense) with a round or square cap.
+        /// msoLineSysDot / msoLineSysDash write the menu's, and leave the cap alone as it does.
+        /// </summary>
         internal static Office.MsoLineDashStyle ToMso(DashKind dash)
         {
             switch (dash)
             {
-                case DashKind.RoundDot: return Office.MsoLineDashStyle.msoLineRoundDot;
-                case DashKind.SquareDot: return Office.MsoLineDashStyle.msoLineSquareDot;
+                case DashKind.RoundDot: return Office.MsoLineDashStyle.msoLineSysDot;
+                case DashKind.SquareDot: return Office.MsoLineDashStyle.msoLineSysDash;
                 case DashKind.Dash: return Office.MsoLineDashStyle.msoLineDash;
                 case DashKind.DashDot: return Office.MsoLineDashStyle.msoLineDashDot;
                 case DashKind.LongDash: return Office.MsoLineDashStyle.msoLineLongDash;
