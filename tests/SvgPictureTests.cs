@@ -38,7 +38,7 @@ namespace PptSelectionExport
             string text = null;
             try
             {
-                byte[] r = SvgTextFix.Rescale(Encoding.UTF8.GetBytes(svg), out n);
+                byte[] r = SvgPdfFix.Rescale(Encoding.UTF8.GetBytes(svg), out n);
                 text = r == null ? null : Encoding.UTF8.GetString(r);
             }
             catch (Exception ex) { Check(name, false, "FAILED: " + ex.Message); return; }
@@ -171,8 +171,11 @@ namespace PptSelectionExport
             return v;
         }
 
-        /// <summary>The PDF's text runs (where each starts, how large) and images (in the order drawn), into form XObjects too.</summary>
-        private static void Read(byte[] pdf, List<TextRun> runs, List<Drawn> images, out PdfPictures.PdfFile file)
+        /// <summary>
+        /// The PDF's text runs (where each starts, how large), images (in the order drawn) and, when asked, the widths of
+        /// the lines it strokes (in page points), into form XObjects too.
+        /// </summary>
+        private static void Read(byte[] pdf, List<TextRun> runs, List<Drawn> images, out PdfPictures.PdfFile file, List<double> strokes = null)
         {
             file = new PdfPictures.PdfFile(pdf);
             var page = file.Get(file.FindPage()) as Dictionary<string, object>;
@@ -187,15 +190,17 @@ namespace PptSelectionExport
                     all.Write(data, 0, data.Length);
                     all.WriteByte((byte)'\n');
                 }
-                Walk(file, all.ToArray(), res, Identity, runs, images, 0);
+                Walk(file, all.ToArray(), res, Identity, runs, images, strokes ?? new List<double>(), 0);
             }
         }
 
-        private static void Walk(PdfPictures.PdfFile file, byte[] content, Dictionary<string, object> res, double[] ctm, List<TextRun> runs, List<Drawn> images, int depth)
+        private static void Walk(PdfPictures.PdfFile file, byte[] content, Dictionary<string, object> res, double[] ctm, List<TextRun> runs, List<Drawn> images, List<double> strokes, int depth)
         {
             var lx = new PdfPictures.Lexer(content, 0);
             var ops = new List<object>();
             var saved = new Stack<double[]>();
+            var savedWidth = new Stack<double>();
+            double width = 1;
             double[] tm = null;
             double size = 0;
             while (true)
@@ -206,8 +211,12 @@ namespace PptSelectionExport
                 if (op == null) { ops.Add(t); continue; }
                 switch (op.V)
                 {
-                    case "q": saved.Push(ctm); break;
-                    case "Q": if (saved.Count > 0) ctm = saved.Pop(); break;
+                    case "q": saved.Push(ctm); savedWidth.Push(width); break;
+                    case "Q": if (saved.Count > 0) { ctm = saved.Pop(); width = savedWidth.Pop(); } break;
+                    case "w": if (ops.Count >= 1) width = PdfPictures.Num(ops[ops.Count - 1]); break;
+                    case "S": case "s": case "B": case "b": case "B*": case "b*":
+                        strokes.Add(width * Math.Sqrt(Math.Abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])));
+                        break;
                     case "cm": if (ops.Count >= 6) ctm = Mul(Last(ops, 6), ctm); break;
                     case "BT": tm = Identity; break;
                     case "Tf": if (ops.Count >= 1) size = PdfPictures.Num(ops[ops.Count - 1]); break;
@@ -236,7 +245,7 @@ namespace PptSelectionExport
                             if (mat != null && mat.Count == 6) { fm = new double[6]; for (int i = 0; i < 6; i++) fm[i] = PdfPictures.Num(file.Resolve(mat[i])); }
                             var own = file.Resolve(PdfPictures.Value(s.Dict, "Resources")) as Dictionary<string, object>;
                             byte[] data = file.Decode(s);
-                            if (data != null) Walk(file, data, own ?? res, Mul(fm, ctm), runs, images, depth + 1);
+                            if (data != null) Walk(file, data, own ?? res, Mul(fm, ctm), runs, images, strokes, depth + 1);
                         }
                         break;
                     case "BI": lx.SkipInlineImage(); break;
@@ -245,12 +254,17 @@ namespace PptSelectionExport
             }
         }
 
-        /// <summary>Mean size of the shifts between letters, in thousandths of the font size.</summary>
-        private static double MeanGap(List<TextRun> runs)
+        /// <summary>
+        /// The middle size of the shifts between letters, in thousandths of the font size (the middle: a letter spacing
+        /// the text asks for is a shift too).
+        /// </summary>
+        private static double MiddleGap(List<TextRun> runs)
         {
-            double sum = 0; int n = 0;
-            foreach (TextRun r in runs) foreach (double g in r.Gaps) { sum += Math.Abs(g); n++; }
-            return n == 0 ? 0 : sum / n;
+            var all = new List<double>();
+            foreach (TextRun r in runs) foreach (double g in r.Gaps) all.Add(Math.Abs(g));
+            if (all.Count == 0) return 0;
+            all.Sort();
+            return all[all.Count / 2];
         }
 
         /// <summary>The image's pixels equal the bitmap's (as RGB or grey, and its transparency as a soft mask).</summary>
@@ -378,8 +392,10 @@ namespace PptSelectionExport
                     moved = Math.Max(moved, Math.Max(Math.Abs(runs[i].X - old[i].X), Math.Abs(runs[i].Y - old[i].Y)));
                     resized = Math.Max(resized, Math.Abs(runs[i].Size / old[i].Size - 1));
                 }
-                double gapNow = MeanGap(runs), gapBefore = MeanGap(old);
-                bool textOk = fixedTexts == texts && runs.Count == old.Count && moved < 0.3 && resized < 0.1 && (texts == 0 || (gapBefore > 30 && gapNow < 20));
+                double gapNow = MiddleGap(runs), gapBefore = MiddleGap(old);
+                // PowerPoint's own places are up to a couple of points off (s11 holds the places against the SVG), and its
+                // sizes rounded (a 4.5-unit subscript drawn 5 units high): the sizes only as near as that
+                bool textOk = fixedTexts == texts && runs.Count == old.Count && moved < 3 && resized < 0.2 && (texts == 0 || (gapBefore > 30 && gapNow < 15));
 
                 Check(name, svgOk && pdfOk && textOk, string.Format(CultureInfo.InvariantCulture,
                     "svg: {0}{1}{16}; pdf: {2} of {3} images right ({4} given back){5}{6}; text: {7} of {8} texts finer, {9} runs (PowerPoint {10}), letters off {11:0.#} (PowerPoint {12:0.#}), moved {13:0.###} pt, size {14:0.#}%{15}; svg {17:0.#} x {18:0.#}, pdf {19:0.#} x {20:0.#} pt (true {21:0.#} x {22:0.#})",
@@ -388,6 +404,73 @@ namespace PptSelectionExport
                     images.Count == pdfBitmaps.Count ? "" : "  (" + images.Count + " images drawn, " + pdfBitmaps.Count + " expected)",
                     (asStored ? ", as stored" : ", drawn by PowerPoint") + (svgMust != null && !svgText.Contains(svgMust) ? ", WITHOUT " + svgMust : ""),
                     svgSize.W, svgSize.H, pdfSize.W, pdfSize.H, truth.W, truth.H));
+            }
+            catch (Exception ex) { failures++; Console.WriteLine("{0,-30} FAILED: {1}", name, ex); }
+        }
+
+        private static readonly double[] LineWidths = { 0.25, 0.3, 0.5, 0.8, 1.0, 1.5 };
+        private static readonly double[,] TextPlaces = { { 130, 20 }, { 130, 50 }, { 160, 80 }, { 130, 110 } };
+
+        /// <summary>200 x 120 units, a unit a point at its own size: lines of <see cref="LineWidths"/>, words at <see cref="TextPlaces"/>.</summary>
+        private static string LinesFigure()
+        {
+            var sb = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"266.667\" height=\"160\" viewBox=\"0 0 200 120\">");
+            for (int i = 0; i < LineWidths.Length; i++)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "<path d=\"M10 {0}L120 {0}\" stroke=\"#000\" stroke-width=\"{1}\" fill=\"none\"/>", 10 + 15 * i, LineWidths[i]);
+            string[] words = { "Alpha", "Beta", "Gamma", "Delta" };
+            for (int i = 0; i < words.Length; i++)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "<text x=\"{0}\" y=\"{1}\" font-size=\"6\" font-family=\"Arial\">{2}</text>", TextPlaces[i, 0], TextPlaces[i, 1], words[i]);
+            return sb.Append("</svg>").ToString();
+        }
+
+        /// <summary>
+        /// Thin lines and the places of words in the PDF, held against the SVG: PowerPoint's own PDF draws lines thinner
+        /// than 0.88 pt (at the SVG's own size) 0.88 pt wide and puts words up to a couple of points off.
+        /// </summary>
+        private static void LinesCase(string name, PowerPoint.Application app, PowerPoint.Presentation pres, PowerPoint.Slide slide, PowerPoint.ShapeRange range, string outDir)
+        {
+            try
+            {
+                var bg = new BackgroundOptions();
+                string pdf = Path.Combine(outDir, name + ".pdf"), before = Path.Combine(outDir, name + "-powerpoint.pdf");
+                Exporter.FixSvgText = false;
+                try { Exporter.ExportPdf(app, pres, slide, range, false, before, bg); }
+                finally { Exporter.FixSvgText = true; }
+                Exporter.ExportPdf(app, pres, slide, range, false, pdf, bg);
+                int enlarged = Exporter.LastPdfEnlarged;
+
+                Func<string, string> report = file =>
+                {
+                    var runs = new List<TextRun>(); var images = new List<Drawn>(); var strokes = new List<double>();
+                    PdfPictures.PdfFile f;
+                    Read(File.ReadAllBytes(file), runs, images, out f, strokes);
+                    strokes.Sort();
+                    double scale = strokes.Count > 0 ? strokes[strokes.Count - 1] / LineWidths[LineWidths.Length - 1] : 1;   // the 1.5 line
+                    double widthOff = 0;
+                    var got = new List<string>();
+                    foreach (double w in LineWidths)
+                    {
+                        double near = double.MaxValue;
+                        foreach (double s in strokes) if (Math.Abs(s - w * scale) < Math.Abs(near - w * scale)) near = s;
+                        widthOff = Math.Max(widthOff, Math.Abs(near / (w * scale) - 1));
+                        got.Add(near.ToString("0.###", CultureInfo.InvariantCulture));
+                    }
+                    double placeOff = runs.Count == 4 ? 0 : double.MaxValue;
+                    for (int i = 1; i < 4 && runs.Count == 4; i++)
+                    {
+                        double dx = runs[i].X - runs[0].X, dy = runs[i].Y - runs[0].Y;
+                        double ex = (TextPlaces[i, 0] - TextPlaces[0, 0]) * scale, ey = -(TextPlaces[i, 1] - TextPlaces[0, 1]) * scale;
+                        placeOff = Math.Max(placeOff, Math.Max(Math.Abs(dx - ex), Math.Abs(dy - ey)));
+                    }
+                    return string.Format(CultureInfo.InvariantCulture, "{0:0.000}|{1:0.000}|{2} lines {3} pt", widthOff, placeOff, strokes.Count, string.Join(", ", got.ToArray()));
+                };
+                string[] now = report(pdf).Split('|'), old = report(before).Split('|');
+                double wOff = double.Parse(now[0], CultureInfo.InvariantCulture), pOff = double.Parse(now[1], CultureInfo.InvariantCulture);
+                bool ok = enlarged == 1 && wOff < 0.02 && pOff < 0.15
+                       && double.Parse(old[0], CultureInfo.InvariantCulture) > 0.5;         // PowerPoint's own: the thin lines far too wide
+                Check(name, ok, string.Format(CultureInfo.InvariantCulture,
+                    "{0} svg made larger; widths off {1:0.#}% ({2}), words off {3:0.###} pt; PowerPoint's own: widths off {4:0.#}% ({5}), words off {6} pt",
+                    enlarged, wOff * 100, now[2], pOff, double.Parse(old[0], CultureInfo.InvariantCulture) * 100, old[2], old[1]));
             }
             catch (Exception ex) { failures++; Console.WriteLine("{0,-30} FAILED: {1}", name, ex); }
         }
@@ -436,7 +519,7 @@ namespace PptSelectionExport
             mapsB[4] = mapsA[4];
             File.WriteAllText(figB, textB, new UTF8Encoding(false));
             int textsPerFigure;
-            SvgTextFix.Rescale(File.ReadAllBytes(figA), out textsPerFigure);
+            SvgPdfFix.Rescale(File.ReadAllBytes(figA), out textsPerFigure);
             string photo = Path.Combine(dir, "photo.png");
             using (var bmp = new Bitmap(600, 400, PixelFormat.Format24bppRgb))
             {
@@ -498,7 +581,7 @@ namespace PptSelectionExport
             List<byte[]> mapsC;
             string written = Figure(3, out mapsC).Replace("viewBox=\"0 0 200 150\"", "viewBox=\"-20 -15 220 165\"");
             int textsWritten;
-            SvgTextFix.Rescale(Encoding.UTF8.GetBytes(written), out textsWritten);
+            SvgPdfFix.Rescale(Encoding.UTF8.GetBytes(written), out textsWritten);
             pres = Written(app, Path.Combine(dir, "as-written.pptx"), figA, written, false);
             try
             {
@@ -510,6 +593,18 @@ namespace PptSelectionExport
                 Exporter.ExportSvg(app, pres, slide, w, false, back, new BackgroundOptions { Transparent = false, Color = Color.White });
                 string rect = "<rect x=\"-20\" y=\"-15\" width=\"220\" height=\"165\" fill=\"#FFFFFF\"/>";
                 Check("s10_background", File.ReadAllText(back, Encoding.UTF8).Contains(rect), rect);
+            }
+            finally { pres.Saved = T; pres.Close(); }
+
+            // thin lines, and the places of words
+            string linesFile = Path.Combine(dir, "lines.svg");
+            File.WriteAllText(linesFile, LinesFigure(), new UTF8Encoding(false));
+            pres = app.Presentations.Add(F);
+            try
+            {
+                PowerPoint.Slide slide = pres.Slides.Add(1, PowerPoint.PpSlideLayout.ppLayoutBlank);
+                PowerPoint.Shape pic = slide.Shapes.AddPicture(linesFile, F, T, 40, 40, 200, 120);
+                LinesCase("s11_thin_lines_and_places", app, pres, slide, slide.Shapes.Range(new object[] { pic.Name }), dir);
             }
             finally { pres.Saved = T; pres.Close(); }
 

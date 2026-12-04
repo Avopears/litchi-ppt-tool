@@ -17,7 +17,7 @@ function Find-Pia([string]$name) {
 $out = Join-Path $root 'tests\out'
 New-Item -ItemType Directory -Force $out | Out-Null
 $exe = Join-Path $out 'TestHarness.exe'
-$core = 'Strings.cs', 'SvgTools.cs', 'SvgTextFix.cs', 'PdfCropper.cs', 'Exporter.cs', 'PictureSources.cs', 'PdfPictures.cs', 'Aligner.cs', 'ShapeTools.cs', 'StyleTools.cs', 'CornerTools.cs', 'ShapeSizeTools.cs', 'ThreeDTools.cs', 'TextSizeTools.cs', 'TextFontTools.cs', 'FontCatalog.cs', 'LineCaps.cs', 'MatrixTools.cs', 'Slimmer.cs', 'SlideResizer.cs', 'ColorPicker.cs', 'Settings.cs', 'Symbols.cs', 'SymbolCatalog.cs', 'SymbolInserter.cs' |
+$core = 'Strings.cs', 'SvgTools.cs', 'SvgPdfFix.cs', 'PdfCropper.cs', 'Exporter.cs', 'PictureSources.cs', 'PdfPictures.cs', 'Aligner.cs', 'ShapeTools.cs', 'StyleTools.cs', 'CornerTools.cs', 'ShapeSizeTools.cs', 'ThreeDTools.cs', 'TextSizeTools.cs', 'TextFontTools.cs', 'FontCatalog.cs', 'LineCaps.cs', 'MatrixTools.cs', 'Slimmer.cs', 'SlideResizer.cs', 'ColorPicker.cs', 'Settings.cs', 'Symbols.cs', 'SymbolCatalog.cs', 'SymbolInserter.cs' |
     ForEach-Object { Join-Path $root "src\$_" }
 $tests = 'TestHarness.cs', 'PictureTests.cs', 'SvgPictureTests.cs', 'AlignTests.cs', 'ShapeToolsTests.cs', 'StyleTests.cs', 'CornerTests.cs', 'ShapeSizeTests.cs', 'ThreeDTests.cs', 'TextSizeTests.cs', 'TextFontTests.cs', 'CapTests.cs', 'MatrixTests.cs', 'ResizeTests.cs', 'SlimTests.cs', 'SymbolTests.cs' | ForEach-Object { Join-Path $root "tests\$_" }
 

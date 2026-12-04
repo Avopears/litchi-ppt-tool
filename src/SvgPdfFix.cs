@@ -10,7 +10,10 @@ using System.Xml;
 namespace PptSelectionExport
 {
     /// <summary>
-    /// Makes PowerPoint space the letters of SVG pictures properly in a PDF.
+    /// Makes PowerPoint draw SVG pictures properly in a PDF: lines as thin as they are, text where it is,
+    /// letters spaced as the font says. Two things are done to the SVGs in the temporary copy the PDF is
+    /// made from: the SVG is made to say it is larger (see <see cref="Enlarge"/>), and each text gets a
+    /// finer coordinate system of its own, as follows.
     ///
     /// For a PDF, PowerPoint puts each letter of an SVG text on a whole unit of the text's own
     /// coordinate system. Plotting programs write 6 pt text as a font 6 units high (a unit being a
@@ -39,7 +42,7 @@ namespace PptSelectionExport
     /// 5.84-unit font comes out 6, and in an SVG whose unit is 10 pt a 0.6-unit, 6 pt font comes out
     /// 20 pt), where the slide shows it right.
     /// </summary>
-    internal static class SvgTextFix
+    internal static class SvgPdfFix
     {
         /// <summary>The font size, in the text's own units, the largest font of each text is brought to.</summary>
         internal const double Target = 100;
@@ -53,13 +56,15 @@ namespace PptSelectionExport
         private const string NsR = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
         /// <summary>
-        /// Rewrites, in the saved copy, the SVG pictures the slide shows (inside groups and shape fills too).
-        /// Returns how many texts were given a finer coordinate system. The copy is left as it was when this fails.
+        /// Rewrites, in the saved copy, the SVG pictures the slide shows (inside groups and shape fills too), see
+        /// <see cref="ForPdf"/>. Returns how many texts were given a finer coordinate system; <paramref name="enlarged"/>
+        /// counts the SVGs made larger. The copy is left as it was when this fails.
         /// </summary>
-        public static int FixCopy(string pptx, int slideId)
+        public static int FixCopy(string pptx, int slideId, out int enlarged)
         {
             var changed = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             int texts = 0;
+            enlarged = 0;
             using (var fs = new FileStream(pptx, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
@@ -84,12 +89,14 @@ namespace PptSelectionExport
                         svg = ms.ToArray();
                     }
                     int n;
+                    double factor;
                     byte[] fixedSvg;
-                    try { fixedSvg = Rescale(svg, out n); }
+                    try { fixedSvg = ForPdf(svg, out n, out factor); }
                     catch (XmlException) { continue; }                      // not XML as .NET reads it (an HTML entity...): as it is
                     if (fixedSvg == null) continue;
                     changed[part] = fixedSvg;
                     texts += n;
+                    if (factor > 1) enlarged++;
                 }
             }
             if (changed.Count == 0) return 0;
@@ -119,12 +126,31 @@ namespace PptSelectionExport
         }
 
         /// <summary>
+        /// The SVG as the PDF wants it (UTF-8): its texts in finer coordinate systems of their own (see the class
+        /// summary) and its own size made larger (see <see cref="Enlarge"/>). Null when it needs neither.
+        /// <paramref name="texts"/> counts the texts changed, <paramref name="factor"/> is how much larger it is (1: not).
+        /// </summary>
+        public static byte[] ForPdf(byte[] svg, out int texts, out double factor)
+        {
+            XmlDocument doc = Load(svg);
+            texts = RescaleTexts(doc);
+            factor = Enlarge(doc);
+            return texts == 0 && factor == 1 ? null : Save(doc);
+        }
+
+        /// <summary>
         /// The SVG with each of its texts in a finer coordinate system of its own (UTF-8), or null when no text
         /// needs it or can have it. <paramref name="texts"/> counts the texts changed.
         /// </summary>
         public static byte[] Rescale(byte[] svg, out int texts)
         {
-            texts = 0;
+            XmlDocument doc = Load(svg);
+            texts = RescaleTexts(doc);
+            return texts == 0 ? null : Save(doc);
+        }
+
+        private static XmlDocument Load(byte[] svg)
+        {
             var doc = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
             var settings = new XmlReaderSettings
             {
@@ -135,9 +161,21 @@ namespace PptSelectionExport
             using (var ms = new MemoryStream(svg))
             using (XmlReader reader = XmlReader.Create(ms, settings))
                 doc.Load(reader);
+            return doc;
+        }
 
+        private static byte[] Save(XmlDocument doc)
+        {
+            XmlDeclaration decl = doc.FirstChild as XmlDeclaration;
+            if (decl != null) decl.Encoding = "UTF-8";
+            return new UTF8Encoding(false).GetBytes(doc.OuterXml);
+        }
+
+        /// <summary>Gives the texts the scaling can follow their finer coordinate systems; how many.</summary>
+        private static int RescaleTexts(XmlDocument doc)
+        {
             var reading = new Reading(doc);
-            if (!reading.Known) return null;
+            if (!reading.Known) return 0;
             var list = new List<XmlElement>();
             foreach (XmlNode node in doc.GetElementsByTagName("*"))
             {
@@ -150,13 +188,92 @@ namespace PptSelectionExport
                 Plan p = reading.PlanFor(t);
                 if (p != null) plans.Add(p);
             }
-            if (plans.Count == 0) return null;
             foreach (Plan p in plans) p.Apply();
-            texts = plans.Count;
+            return plans.Count;
+        }
 
-            XmlDeclaration decl = doc.FirstChild as XmlDeclaration;
-            if (decl != null) decl.Encoding = "UTF-8";
-            return new UTF8Encoding(false).GetBytes(doc.OuterXml);
+        // ------------------------------------------------------------------ the SVG's own size
+
+        /// <summary>
+        /// The thinnest line PowerPoint's PDF draws, in points at the SVG's own size (its width and height): thinner
+        /// ones it draws this wide (measured: 0.1 to 0.8 pt lines all 0.877 pt, at any unit; twice as wide with the
+        /// picture twice as large on the slide).
+        /// </summary>
+        internal const double ThinnestLine = 0.877;
+
+        /// <summary>How much larger an SVG is made at least: positions and letters become exact enough with it.</summary>
+        internal const double LeastFactor = 4;
+
+        private const double MostFactor = 20, LargestSide = 16384;
+
+        /// <summary>
+        /// Makes the SVG say it is larger (its width and height, its viewBox kept or made from them) and returns how
+        /// much (1: left as it is). The picture keeps its size on the slide: its frame decides that.
+        ///
+        /// PowerPoint draws an SVG into a PDF at the SVG's own size and rounds what it draws to that: lines thinner
+        /// than <see cref="ThinnestLine"/> come out that wide (0.5 pt axes nearly twice as thick), text lands up to a
+        /// couple of points off, letters a little off. Made 4 times larger the same SVG comes out right; more when it
+        /// has lines thinner than 0.22 pt (as much larger as its thinnest line needs, up to 20 times and 16384 pixels a
+        /// side). Lines then wider than about 7 pt at that size (1.75 pt at 4 times) PowerPoint draws as filled
+        /// outlines, which look the same. An SVG without a width and height in absolute units is left as it is.
+        /// </summary>
+        private static double Enlarge(XmlDocument doc)
+        {
+            XmlElement root = doc.DocumentElement;
+            if (root == null || !IsSvg(root, "svg")) return 1;
+            Len w, h;
+            if (Parse(root.GetAttribute("width"), out w) != Kind.Absolute || Parse(root.GetAttribute("height"), out h) != Kind.Absolute) return 1;
+            if (w.Px <= 0 || h.Px <= 0) return 1;
+            double[] box = ViewBox(root.GetAttribute("viewBox"));
+            double unitPt = (box == null ? 1 : w.Px / box[2]) * 0.75;           // a user unit at the SVG's own size
+
+            double thinnest = Thinnest(doc) * unitPt;
+            double f = Math.Max(LeastFactor, 1.1 * ThinnestLine / thinnest);
+            f = Math.Min(Math.Min(f, MostFactor), LargestSide / Math.Max(w.Px, h.Px));
+            if (f < 1.5) return 1;
+
+            if (box == null) root.SetAttribute("viewBox", "0 0 " + Num(w.Px) + " " + Num(h.Px));
+            root.SetAttribute("width", new Len(w.V * f, w.Unit).Text);
+            root.SetAttribute("height", new Len(h.V * f, h.Unit).Text);
+            return f;
+        }
+
+        private static double[] ViewBox(string s)
+        {
+            string[] parts = (s ?? "").Split(new[] { ' ', ',', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 4) return null;
+            var v = new double[4];
+            for (int i = 0; i < 4; i++)
+                if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i])) return null;
+            return v[2] > 0 && v[3] > 0 ? v : null;
+        }
+
+        private static readonly Regex StrokeWidthRx = new Regex(@"stroke-width\s*:\s*([^;}""']+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// The thinnest line width the SVG sets anywhere (attributes, style attributes, style sheets), in user units;
+        /// 1, the default, when it sets none. Transforms are not followed: a guess, which only decides how much larger.
+        /// </summary>
+        private static double Thinnest(XmlDocument doc)
+        {
+            double thinnest = double.MaxValue;
+            Action<string> take = v =>
+            {
+                Len len;
+                if (Parse(v, out len) == Kind.Absolute && len.Px > 0) thinnest = Math.Min(thinnest, len.Px);
+            };
+            foreach (XmlNode node in doc.GetElementsByTagName("*"))
+            {
+                var e = node as XmlElement;
+                if (e == null) continue;
+                if (e.HasAttribute("stroke-width")) take(e.GetAttribute("stroke-width"));
+                string style = e.GetAttribute("style");
+                if (style.IndexOf("stroke-width", StringComparison.OrdinalIgnoreCase) >= 0)
+                    foreach (Decl d in ParseDecls(style)) if (d.Prop == "stroke-width") take(d.Value);
+                if (IsSvg(e, "style"))
+                    foreach (Match m in StrokeWidthRx.Matches(e.InnerText)) take(Regex.Replace(m.Groups[1].Value, @"!\s*important", "").Trim());
+            }
+            return thinnest == double.MaxValue ? 1 : thinnest;
         }
 
         private static bool IsSvg(XmlElement e, string name)

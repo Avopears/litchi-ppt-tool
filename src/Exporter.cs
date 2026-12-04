@@ -625,12 +625,12 @@ namespace PptSelectionExport
                 string copyPath = Path.Combine(dir, "copy.pptx");
                 pres.SaveCopyAs(copyPath, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation, False);
 
-                // the letters of SVG pictures in their places (see SvgTextFix); PowerPoint's spacing when that fails
-                LastPdfTexts = 0;
+                // the lines, texts and letters of SVG pictures in their places (see SvgPdfFix); PowerPoint's when that fails
+                LastPdfTexts = LastPdfEnlarged = 0;
                 LastPdfTextFallback = null;
                 if (FixSvgText)
                 {
-                    try { LastPdfTexts = SvgTextFix.FixCopy(copyPath, slide.SlideID); }
+                    try { LastPdfTexts = SvgPdfFix.FixCopy(copyPath, slide.SlideID, out LastPdfEnlarged); }
                     catch (Exception ex) { LastPdfTextFallback = ex; }
                 }
 
@@ -827,11 +827,14 @@ namespace PptSelectionExport
         /// <summary>How many bitmaps of SVG pictures the last PDF has given back all of their pixels; for the tests.</summary>
         internal static int LastPdfBitmaps;
 
-        /// <summary>How many texts of SVG pictures the last PDF has drawn in finer units, and why none when that failed; for the tests.</summary>
-        internal static int LastPdfTexts;
+        /// <summary>
+        /// How many texts of SVG pictures the last PDF has drawn in finer units, how many SVG pictures it has drawn
+        /// larger (see SvgPdfFix), and why none when that failed; for the tests.
+        /// </summary>
+        internal static int LastPdfTexts, LastPdfEnlarged;
         internal static Exception LastPdfTextFallback;
 
-        /// <summary>False makes PDFs with PowerPoint's own letter spacing for SVG pictures; for the tests, to compare.</summary>
+        /// <summary>False makes PDFs with PowerPoint's own drawing of SVG pictures (lines, texts, letters); for the tests, to compare.</summary>
         internal static bool FixSvgText = true;
 
         /// <summary>
