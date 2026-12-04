@@ -125,9 +125,29 @@ namespace PptSelectionExport
             {
                 string svg = null;
                 LastSvgFallback = null;
-                if (slide != null && HasPictures(range))
+                LastSvgBitmaps = 0;
+                LastSvgAsStored = false;
+
+                // A lone SVG picture PowerPoint writes as the stored file, at the size the file gives, without a turn, a
+                // flip or an outline it has on the slide (an effect or a crop it draws itself). As stored it is the best
+                // there is, at the size on the slide; turned, flipped or outlined PowerPoint has to draw it.
+                PowerPoint.Shape lone = LoneSvgPicture(range);
+                bool drawLone = false;
+                if (lone != null)
                 {
-                    try { svg = SvgFromCopy(app, pres, slide, range, isChildRange, dir); }
+                    string own = SvgText(range, Path.Combine(dir, "lone.svg"));
+                    RectD drawn;
+                    if (Changed(lone) || Outlined(range, lone, Path.Combine(dir, "lone.emf")) || SvgTools.TryReadBounds(own, out drawn)) drawLone = true;
+                    else
+                    {
+                        svg = SvgTools.FitTo(own, lone.Width, lone.Height);
+                        LastSvgAsStored = svg != null;
+                        drawLone = svg == null;
+                    }
+                }
+                if (svg == null && slide != null && (drawLone || HasPictures(range) || HasSvgPictures(range)))
+                {
+                    try { svg = SvgFromCopy(app, pres, slide, range, isChildRange, dir, drawLone); }
                     catch (Exception ex) { LastSvgFallback = ex; svg = null; }      // PowerPoint's own SVG is still a picture of it
                 }
                 if (svg == null)
@@ -138,7 +158,9 @@ namespace PptSelectionExport
                 }
 
                 RectD b;
-                SizeD size = SvgTools.TryReadBounds(svg, out b) ? new SizeD(b.W, b.H) : new SizeD(0, 0);
+                double sw, sh;
+                SizeD size = SvgTools.TryReadBounds(svg, out b) ? new SizeD(b.W, b.H)
+                           : SvgTools.TryReadSize(svg, out sw, out sh) ? new SizeD(sw, sh) : new SizeD(0, 0);
                 svg = SvgTools.Finish(svg, bg.Transparent ? (Color?)null : bg.Color);
                 File.WriteAllText(path, svg, new UTF8Encoding(false));
                 return size;
@@ -148,6 +170,50 @@ namespace PptSelectionExport
 
         /// <summary>Why the last SVG with pictures is PowerPoint's own after all (null when it is not); for the tests.</summary>
         internal static Exception LastSvgFallback;
+
+        /// <summary>How many bitmaps of SVG pictures the last SVG has given back all of their pixels; for the tests.</summary>
+        internal static int LastSvgBitmaps;
+
+        /// <summary>Whether the last SVG is a lone SVG picture's stored file, at its size on the slide; for the tests.</summary>
+        internal static bool LastSvgAsStored;
+
+        /// <summary>The range's one shape when it is an SVG picture (on the slide or chosen inside a group); null otherwise.</summary>
+        private static PowerPoint.Shape LoneSvgPicture(PowerPoint.ShapeRange range)
+        {
+            try { return range.Count == 1 && range[1].Type == SvgGraphic ? range[1] : null; }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// What PowerPoint leaves out when it writes an SVG picture as stored: a turn, a flip (and an outline, see
+        /// <see cref="Outlined"/>). An effect or a crop it draws; a recolouring and transparency it writes into the file.
+        /// </summary>
+        private static bool Changed(PowerPoint.Shape s)
+        {
+            try
+            {
+                double turn = s.Rotation % 360;
+                return Math.Abs(turn) > 0.001 || s.HorizontalFlip == True || s.VerticalFlip == True;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>
+        /// Whether PowerPoint draws the SVG picture beyond its frame (an outline): its EMF picture of it reaches out
+        /// further than the half point it always adds around a picture (a 3 pt outline: 3.5 pt). The object model does
+        /// not tell: an SVG picture says its line is visible, with no weight, outline or not.
+        /// </summary>
+        private static bool Outlined(PowerPoint.ShapeRange range, PowerPoint.Shape s, string emf)
+        {
+            try
+            {
+                RectD e;
+                if (!TryEmfBounds(range, emf, out e)) return true;
+                const double tol = 0.6;
+                return e.X < s.Left - tol || e.Y < s.Top - tol || e.Right > s.Left + s.Width + tol || e.Bottom > s.Top + s.Height + tol;
+            }
+            catch (System.Runtime.InteropServices.COMException) { return true; }
+        }
 
         /// <summary>
         /// PowerPoint's SVG of the selection, made from a temporary copy of the presentation, with each
@@ -162,15 +228,22 @@ namespace PptSelectionExport
         /// Which of PowerPoint's embedded pictures belongs to which shape is found by exporting again with
         /// all of the pictures hidden but that one: what is new is its. Each replacement is checked against
         /// PowerPoint's copy (proportions and content) before it is made.
+        ///
+        /// SVG pictures are drawn by PowerPoint into its SVG with their bitmaps as small JPEGs too (a
+        /// 361 x 361 micrograph shown 26 pt wide becomes 46 x 46 pixels). Their copies are found the same
+        /// way, and each is given back the bitmap of the SVG picture it is a copy of (see
+        /// <see cref="PictureSources.SvgBitmaps"/>). The square also makes PowerPoint draw a lone SVG
+        /// picture, which it would write as stored: <paramref name="drawLone"/> asks for that.
         /// </summary>
         private static string SvgFromCopy(PowerPoint.Application app, PowerPoint.Presentation pres, PowerPoint.Slide slide,
-                                          PowerPoint.ShapeRange range, bool isChildRange, string dir)
+                                          PowerPoint.ShapeRange range, bool isChildRange, string dir, bool drawLone)
         {
             HashSet<int> ids = SelectionIds(range, isChildRange);
             int slideId = slide.SlideID;
             string copyPath = Path.Combine(dir, "copy.pptx");
             pres.SaveCopyAs(copyPath, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation, False);
             Dictionary<int, PictureSource> sources = PictureSources.Read(copyPath, slideId);
+            Dictionary<int, PictureSources.SvgPicture> inner = PictureSources.ReadSvgBitmaps(copyPath, slideId);
 
             PowerPoint.Presentation copy = null;
             try
@@ -198,6 +271,7 @@ namespace PptSelectionExport
                 // the selection (top-level shapes), and the pictures in it that are shown as stored
                 var keep = new List<int>();
                 var pictures = new List<KeyValuePair<PowerPoint.Shape, PictureSource>>();
+                var svgPictures = new List<KeyValuePair<PowerPoint.Shape, PictureSources.SvgPicture>>();
                 PowerPoint.Shape anchor = null;          // a picture of the selection, shown as stored or not
                 for (int i = 1; i <= shapes.Count; i++)
                 {
@@ -215,6 +289,8 @@ namespace PptSelectionExport
                             if (anchor == null && IsPicture(item)) anchor = item;
                             PictureSource src;
                             if (sources.TryGetValue(item.Id, out src)) pictures.Add(new KeyValuePair<PowerPoint.Shape, PictureSource>(item, src));
+                            PictureSources.SvgPicture inside;
+                            if (inner.TryGetValue(item.Id, out inside)) svgPictures.Add(new KeyValuePair<PowerPoint.Shape, PictureSources.SvgPicture>(item, inside));
                         }
                     }
                     if (!ids.Contains(sh.Id) && !inGroup) continue;
@@ -222,8 +298,26 @@ namespace PptSelectionExport
                     if (anchor == null && !group && IsPicture(sh)) anchor = sh;
                     PictureSource own;
                     if (!group && sources.TryGetValue(sh.Id, out own)) pictures.Add(new KeyValuePair<PowerPoint.Shape, PictureSource>(sh, own));
+                    PictureSources.SvgPicture ownSvg;
+                    if (!group && inner.TryGetValue(sh.Id, out ownSvg)) svgPictures.Add(new KeyValuePair<PowerPoint.Shape, PictureSources.SvgPicture>(sh, ownSvg));
                 }
                 if (keep.Count == 0) throw new InvalidOperationException(Strings.T("err.notfound"));
+                // then no SVG picture is drawn on its own (written as stored) when the others are hidden
+                if (anchor == null && svgPictures.Count > 0) anchor = svgPictures[0].Key;
+                if (anchor == null && drawLone)
+                {
+                    foreach (int i in keep)
+                    {
+                        PowerPoint.Shape sh = shapes[i];
+                        if (sh.Type != Office.MsoShapeType.msoGroup) { if (ids.Contains(sh.Id)) anchor = sh; }
+                        else
+                        {
+                            PowerPoint.GroupShapes items = sh.GroupItems;
+                            for (int j = 1; j <= items.Count && anchor == null; j++) if (ids.Contains(items[j].Id)) anchor = items[j];
+                        }
+                        if (anchor != null) break;
+                    }
+                }
                 if (anchor == null) return null;
 
                 PowerPoint.Shape helper = shapes.AddShape(Office.MsoAutoShapeType.msoShapeRectangle,
@@ -235,10 +329,11 @@ namespace PptSelectionExport
 
                 string tmp = Path.Combine(dir, "copy.svg");
                 string svg = SvgText(all, tmp);
-                if (pictures.Count == 0) return svg;
+                if (pictures.Count == 0 && svgPictures.Count == 0) return svg;
 
                 // which embedded picture is whose
                 foreach (var p in pictures) p.Key.Visible = False;
+                foreach (var g in svgPictures) g.Key.Visible = False;
                 HashSet<string> others;
                 try { others = new HashSet<string>(EmbeddedPictures(SvgText(all, tmp))); }
                 catch (System.Runtime.InteropServices.COMException) { others = new HashSet<string>(); }     // nothing left to draw
@@ -258,6 +353,39 @@ namespace PptSelectionExport
                         if (better == null) continue;
                         svg = svg.Replace(quoted, better + "\"");
                         done.Add(uri);
+                    }
+                }
+
+                // the bitmaps of SVG pictures: PowerPoint writes them in the order the SVG holds them
+                foreach (var g in svgPictures)
+                {
+                    g.Key.Visible = True;
+                    List<string> mine = EmbeddedPictures(SvgText(all, tmp));
+                    g.Key.Visible = False;
+                    mine.RemoveAll(others.Contains);
+                    var bitmaps = new PictureSources.SvgBitmaps(g.Value.Bitmaps, g.Value.Stretch(g.Key.Width, g.Key.Height));
+                    int next = 0;
+                    foreach (string uri in mine)
+                    {
+                        string quoted = uri + "\"";
+                        if (done.Contains(uri) || svg.IndexOf(quoted, StringComparison.Ordinal) < 0) continue;
+                        byte[] shown = Convert.FromBase64String(uri.Substring(uri.IndexOf(',') + 1));
+                        string better = null;
+                        try
+                        {
+                            using (var ms = new MemoryStream(shown))
+                            using (Image img = Image.FromStream(ms))
+                            {
+                                int j = bitmaps.Pick(img, next);
+                                if (j >= 0) { next = j + 1; better = PictureSources.DataUri(new PictureSource { Data = bitmaps[j] }, shown); }
+                            }
+                        }
+                        catch (ArgumentException) { }                                      // not a picture GDI+ reads
+                        catch (System.Runtime.InteropServices.ExternalException) { }
+                        if (better == null) continue;
+                        svg = svg.Replace(quoted, better + "\"");
+                        done.Add(uri);
+                        LastSvgBitmaps++;
                     }
                 }
                 return svg;
@@ -319,6 +447,28 @@ namespace PptSelectionExport
                 if (!group) continue;
                 PowerPoint.GroupShapes items = s.GroupItems;
                 for (int j = 1; j <= items.Count; j++) if (IsPicture(items[j])) return true;
+            }
+            return false;
+        }
+
+        private const Office.MsoShapeType SvgGraphic = (Office.MsoShapeType)28;     // msoGraphic: an SVG picture
+
+        /// <summary>An SVG picture, on its own or inside a group.</summary>
+        internal static bool HasSvgPictures(PowerPoint.ShapeRange range)
+        {
+            int n = range.Count;
+            for (int i = 1; i <= n; i++)
+            {
+                PowerPoint.Shape s = range[i];
+                Office.MsoShapeType t;
+                try { t = s.Type; } catch { continue; }
+                if (t == SvgGraphic) return true;
+                if (t != Office.MsoShapeType.msoGroup) continue;
+                PowerPoint.GroupShapes items = s.GroupItems;
+                for (int j = 1; j <= items.Count; j++)
+                {
+                    try { if (items[j].Type == SvgGraphic) return true; } catch { }
+                }
             }
             return false;
         }
@@ -474,12 +624,28 @@ namespace PptSelectionExport
             {
                 string copyPath = Path.Combine(dir, "copy.pptx");
                 pres.SaveCopyAs(copyPath, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation, False);
+
+                // the letters of SVG pictures in their places (see SvgTextFix); PowerPoint's spacing when that fails
+                LastPdfTexts = 0;
+                LastPdfTextFallback = null;
+                if (FixSvgText)
+                {
+                    try { LastPdfTexts = SvgTextFix.FixCopy(copyPath, slide.SlideID); }
+                    catch (Exception ex) { LastPdfTextFallback = ex; }
+                }
+
                 Dictionary<int, PictureSource> sources = null;
                 var crops = new Dictionary<int, double[]>();
                 if (HasPictures(range))
                 {
                     try { sources = PictureSources.Read(copyPath, slide.SlideID, crops); }
                     catch (Exception ex) { LastPdfFallback = ex; }                    // PowerPoint's pictures, then
+                }
+                Dictionary<int, PictureSources.SvgPicture> inner = null;
+                if (HasSvgPictures(range) || HasPictures(range))         // a shape can be filled with an SVG picture
+                {
+                    try { inner = PictureSources.ReadSvgBitmaps(copyPath, slide.SlideID); }
+                    catch (Exception ex) { LastPdfFallback = ex; }
                 }
                 // read-only, untitled (keeps it out of "recent files"), without a window
                 copy = app.Presentations.Open(copyPath, True, True, False);
@@ -577,7 +743,8 @@ namespace PptSelectionExport
 
                 // ---- where the pictures shown as stored are, to give them all of their pixels in the PDF
                 var targets = new List<PdfPictures.Target>();
-                if (sources != null && sources.Count > 0)
+                var areas = new List<PdfPictures.SvgArea>();
+                if ((sources != null && sources.Count > 0) || (inner != null && inner.Count > 0))
                 {
                     var shown = new List<PowerPoint.Shape>();
                     if (child) foreach (object j in keepLeaves) shown.Add(partialGroup.GroupItems[(int)j]);
@@ -592,7 +759,10 @@ namespace PptSelectionExport
                     {
                         PictureSource src;
                         PdfPictures.Target t;
-                        if (!sources.TryGetValue(s.Id, out src) || !TryDrawnPicture(s, src, out t)) continue;
+                        PictureSources.SvgPicture svgPicture;
+                        PdfPictures.SvgArea area;
+                        if (inner != null && inner.TryGetValue(s.Id, out svgPicture) && TrySvgArea(s, svgPicture, out area)) areas.Add(area);
+                        if (sources == null || !sources.TryGetValue(s.Id, out src) || !TryDrawnPicture(s, src, out t)) continue;
                         double[] cut;
                         if (crops.TryGetValue(s.Id, out cut)) t.Crop = cut;
                         targets.Add(t);
@@ -622,10 +792,16 @@ namespace PptSelectionExport
                 SizeD size;
                 byte[] whole = File.ReadAllBytes(pdfTmp);
                 LastPdfPictures = 0;
-                if (targets.Count > 0)
+                LastPdfBitmaps = 0;
+                if (targets.Count > 0 || areas.Count > 0)
                 {
-                    int replaced;
-                    try { whole = PdfPictures.Replace(whole, targets, out replaced); LastPdfPictures = replaced; }
+                    int replaced, bitmapsBack;
+                    try
+                    {
+                        whole = PdfPictures.Replace(whole, targets, areas, out replaced, out bitmapsBack);
+                        LastPdfPictures = replaced;
+                        LastPdfBitmaps = bitmapsBack;
+                    }
                     catch (Exception ex) { LastPdfFallback = ex; }                    // PowerPoint's pictures are still a picture of it
                 }
                 byte[] cropped = PdfCropper.Crop(whole, box, sw, sh2, out size);
@@ -648,6 +824,16 @@ namespace PptSelectionExport
         /// <summary>How many of PowerPoint's images the last PDF has replaced; for the tests.</summary>
         internal static int LastPdfPictures;
 
+        /// <summary>How many bitmaps of SVG pictures the last PDF has given back all of their pixels; for the tests.</summary>
+        internal static int LastPdfBitmaps;
+
+        /// <summary>How many texts of SVG pictures the last PDF has drawn in finer units, and why none when that failed; for the tests.</summary>
+        internal static int LastPdfTexts;
+        internal static Exception LastPdfTextFallback;
+
+        /// <summary>False makes PDFs with PowerPoint's own letter spacing for SVG pictures; for the tests, to compare.</summary>
+        internal static bool FixSvgText = true;
+
         /// <summary>
         /// Where PowerPoint draws a picture in a PDF: over the shape's frame (turned and flipped with it),
         /// whether the picture is cropped (the image is then the part that is left) or not, and the same
@@ -661,6 +847,24 @@ namespace PptSelectionExport
                 double w = s.Width, h = s.Height;
                 if (w <= 0 || h <= 0) return false;
                 t = new PdfPictures.Target { CX = s.Left + w / 2.0, CY = s.Top + h / 2.0, W = w, H = h, Source = src };
+                return true;
+            }
+            catch (System.Runtime.InteropServices.COMException) { return false; }
+            catch (ArgumentException) { return false; }
+        }
+
+        /// <summary>The rectangle an SVG picture covers on the slide, turned with it, and the bitmaps it holds.</summary>
+        private static bool TrySvgArea(PowerPoint.Shape s, PictureSources.SvgPicture picture, out PdfPictures.SvgArea area)
+        {
+            area = null;
+            try
+            {
+                double w = s.Width, h = s.Height, r = s.Rotation * Math.PI / 180;
+                if (w <= 0 || h <= 0) return false;
+                double c = Math.Abs(Math.Cos(r)), n = Math.Abs(Math.Sin(r));
+                double bw = w * c + h * n, bh = w * n + h * c;
+                double cx = s.Left + w / 2.0, cy = s.Top + h / 2.0;
+                area = new PdfPictures.SvgArea { Bounds = new RectD(cx - bw / 2, cy - bh / 2, bw, bh), Bitmaps = picture.Bitmaps, Stretch = picture.Stretch(w, h) };
                 return true;
             }
             catch (System.Runtime.InteropServices.COMException) { return false; }

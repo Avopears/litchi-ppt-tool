@@ -89,6 +89,97 @@ namespace PptSelectionExport
             return result;
         }
 
+        private const string SvgBlipUri = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+
+        /// <summary>An SVG picture's bitmaps, the proportions of the file (0 when it does not say) and the crop of the picture.</summary>
+        internal sealed class SvgPicture
+        {
+            public List<byte[]> Bitmaps;
+            public double Aspect;
+            /// <summary>Left, top, right, bottom cut off, as fractions of the picture.</summary>
+            public double[] Crop = new double[4];
+
+            /// <summary>
+            /// How much wider for its height the picture is drawn than its file is (1: in its own proportions). PowerPoint
+            /// draws the bitmaps of a stretched SVG picture into a PDF stretched with it.
+            /// </summary>
+            public double Stretch(double width, double height)
+            {
+                double w = width / (1 - Crop[0] - Crop[2]), h = height / (1 - Crop[1] - Crop[3]);
+                if (Aspect <= 0 || w <= 0 || h <= 0 || double.IsInfinity(w) || double.IsInfinity(h)) return 1;
+                return w / h / Aspect;
+            }
+        }
+
+        /// <summary>
+        /// The bitmaps inside the SVG pictures of the slide (pictures and shapes filled with one, inside groups
+        /// too), by shape id, in the order the SVG holds them. Pictures with a recolouring or other adjustment
+        /// are left out, and so are SVGs without bitmaps.
+        /// </summary>
+        public static Dictionary<int, SvgPicture> ReadSvgBitmaps(string pptx, int slideId)
+        {
+            var result = new Dictionary<int, SvgPicture>();
+            using (var fs = new FileStream(pptx, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
+            {
+                ZipArchiveEntry slide = LineCaps.SlideEntry(zip, slideId);
+                if (slide == null) return result;
+                XmlDocument doc = LineCaps.LoadXml(slide);
+                XmlNamespaceManager nm = LineCaps.Namespaces(doc);
+                Dictionary<string, string> rels = Relationships(zip, slide.FullName);
+                var parts = new Dictionary<string, SvgPicture>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (XmlNode node in doc.SelectNodes("//p:pic | //p:sp", nm))
+                {
+                    var shape = (XmlElement)node;
+                    int id;
+                    if (!LineCaps.TryGetId(shape, nm, out id)) continue;
+                    var fill = shape.SelectSingleNode("p:blipFill | p:spPr/a:blipFill", nm) as XmlElement;
+                    if (fill == null || fill.SelectSingleNode("a:tile", nm) != null) continue;
+                    var blip = fill.SelectSingleNode("a:blip", nm) as XmlElement;
+                    if (blip == null || !Plain(blip, true)) continue;
+                    XmlElement svgBlip = null;
+                    foreach (XmlNode n in blip.GetElementsByTagName("*"))
+                        if (n.LocalName == "svgBlip") svgBlip = (XmlElement)n;
+                    string part;
+                    if (svgBlip == null || !rels.TryGetValue(svgBlip.GetAttribute("embed", NsR), out part)) continue;
+
+                    SvgPicture file;
+                    if (!parts.TryGetValue(part, out file))
+                    {
+                        ZipArchiveEntry e = zip.GetEntry(part);
+                        if (e == null) continue;
+                        string text;
+                        using (var reader = new StreamReader(e.Open(), System.Text.Encoding.UTF8, true)) text = reader.ReadToEnd();
+                        double aspect;
+                        parts[part] = file = new SvgPicture { Bitmaps = Bitmaps(text), Aspect = SvgTools.TryReadAspect(text, out aspect) ? aspect : 0 };
+                    }
+                    if (file.Bitmaps.Count == 0) continue;
+                    var pic = new SvgPicture { Bitmaps = file.Bitmaps, Aspect = file.Aspect };
+                    var rect = fill.SelectSingleNode("a:srcRect", nm) as XmlElement;
+                    if (rect != null) pic.Crop = new[] { Fraction(rect, "l"), Fraction(rect, "t"), Fraction(rect, "r"), Fraction(rect, "b") };
+                    result[id] = pic;
+                }
+            }
+            return result;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex DataUriRx = new System.Text.RegularExpressions.Regex(
+            @"data:image/[a-zA-Z+.-]+;base64,((?:[A-Za-z0-9+/=\s]|&#(?:10|13|x[aAdD]);)+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>The bitmaps an SVG holds as data, in order (line breaks in them allowed).</summary>
+        internal static List<byte[]> Bitmaps(string svg)
+        {
+            var list = new List<byte[]>();
+            foreach (System.Text.RegularExpressions.Match m in DataUriRx.Matches(svg))
+            {
+                string b64 = System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"&#(?:10|13|x[aAdD]);|\s", "");
+                try { list.Add(Convert.FromBase64String(b64)); }
+                catch (FormatException) { }
+            }
+            return list;
+        }
+
         /// <summary>A srcRect side: thousandths of a percent of the picture.</summary>
         private static double Fraction(XmlElement rect, string side)
         {
@@ -96,21 +187,29 @@ namespace PptSelectionExport
             return int.TryParse(rect.GetAttribute(side), out v) ? v / 100000.0 : 0;
         }
 
-        /// <summary>No recolouring, brightness, transparency, artistic effects or other adjustments.</summary>
-        private static bool Plain(XmlElement blip)
+        /// <summary>
+        /// No recolouring, brightness, transparency, artistic effects or other adjustments. An SVG picture is
+        /// plain only when <paramref name="svg"/> asks for one: otherwise its bitmap is the stand-in PowerPoint
+        /// keeps for programs without SVG, not what it draws.
+        /// </summary>
+        private static bool Plain(XmlElement blip, bool svg = false)
         {
             foreach (XmlNode c in blip.ChildNodes)
             {
                 if (c.NodeType != XmlNodeType.Element) continue;
                 if (c.LocalName != "extLst") return false;
                 foreach (XmlNode ext in c.ChildNodes)
-                    if (ext.NodeType == XmlNodeType.Element && ((XmlElement)ext).GetAttribute("uri") != UseLocalDpi) return false;
+                {
+                    if (ext.NodeType != XmlNodeType.Element) continue;
+                    string uri = ((XmlElement)ext).GetAttribute("uri");
+                    if (uri != UseLocalDpi && (uri != SvgBlipUri || !svg)) return false;
+                }
             }
             return true;
         }
 
         /// <summary>The slide's internal relationships: id → part name in the package.</summary>
-        private static Dictionary<string, string> Relationships(ZipArchive zip, string slidePart)
+        internal static Dictionary<string, string> Relationships(ZipArchive zip, string slidePart)
         {
             var map = new Dictionary<string, string>();
             int slash = slidePart.LastIndexOf('/');
@@ -240,6 +339,92 @@ namespace PptSelectionExport
 
         /// <summary>The largest mean difference (0..255 per channel) between the two pictures shrunk to 32 x 32.</summary>
         internal const float MaxDifference = 10f;
+
+        /// <summary>
+        /// The bitmaps inside one SVG picture, to tell which of them a smaller copy PowerPoint writes is of.
+        /// Pictures of one kind (micrographs of one sample, maps of one field) can all lie within
+        /// <see cref="MaxDifference"/> of a copy, so the right one has to be clearly the closest: about 1.5
+        /// for the bitmap itself where the others of a figure came to 6 and more.
+        /// </summary>
+        internal sealed class SvgBitmaps
+        {
+            private readonly List<byte[]> data;
+            private readonly float[][] thumbs;
+            private readonly Size[] sizes;
+            private readonly double stretch;
+
+            /// <param name="stretch">How much wider for its height the picture is drawn than its file is (see <see cref="SvgPicture.Stretch"/>).</param>
+            public SvgBitmaps(List<byte[]> bitmaps, double stretch)
+            {
+                data = bitmaps;
+                this.stretch = stretch;
+                thumbs = new float[bitmaps.Count][];
+                sizes = new Size[bitmaps.Count];
+                for (int i = 0; i < bitmaps.Count; i++)
+                {
+                    try
+                    {
+                        using (var ms = new MemoryStream(bitmaps[i]))
+                        using (Image img = Image.FromStream(ms, false, false))
+                        {
+                            if (img is Metafile || (long)img.Width * img.Height > MaxPixels) continue;
+                            sizes[i] = img.Size;
+                            thumbs[i] = Thumb(img);
+                        }
+                    }
+                    catch (ArgumentException) { }
+                    catch (ExternalException) { }
+                    catch (OutOfMemoryException) { }
+                }
+            }
+
+            public int Count { get { return data.Count; } }
+            public byte[] this[int i] { get { return data[i]; } }
+
+            /// <summary>
+            /// The bitmap <paramref name="shown"/> is a copy of, or -1 when none clearly is. A bitmap qualifies as a
+            /// stored picture does (the same proportions, at least as many pixels, content within
+            /// <see cref="MaxDifference"/>). PowerPoint writes the copies in the order the SVG holds the bitmaps, so
+            /// <paramref name="next"/> is the bitmap after the one the last copy was of: it, or one of the three after
+            /// it (a bitmap PowerPoint wrote once for two places, or one it left out), is taken when it is as close
+            /// as the closest, give or take 1. Otherwise the closest is taken when every other bitmap (with other
+            /// bytes) is at least twice as far and 3 further.
+            /// </summary>
+            public int Pick(Image shown, int next)
+            {
+                float[] want = Thumb(shown);
+                var d = new float[data.Count];
+                int best = -1;
+                for (int i = 0; i < data.Count; i++)
+                {
+                    d[i] = float.MaxValue;
+                    if (thumbs[i] == null || (long)sizes[i].Width * sizes[i].Height < (long)shown.Width * shown.Height) continue;
+                    // as stored, or stretched with the picture (PowerPoint does that in a PDF)
+                    if (!SameShape(sizes[i].Width, sizes[i].Height, shown.Width, shown.Height)
+                        && !SameShape(sizes[i].Width * stretch, sizes[i].Height, shown.Width, shown.Height)) continue;
+                    float x = Difference(want, thumbs[i]);
+                    if (x > MaxDifference) continue;
+                    d[i] = x;
+                    if (best < 0 || x < d[best]) best = i;
+                }
+                if (best < 0) return -1;
+                for (int i = Math.Max(0, next); i < data.Count && i <= next + 3; i++)
+                    if (d[i] <= d[best] + 1) return i;
+                for (int i = 0; i < data.Count; i++)
+                {
+                    if (i == best || d[i] == float.MaxValue || Same(data[i], data[best])) continue;
+                    if (d[i] < Math.Max(2 * d[best], d[best] + 3)) return -1;
+                }
+                return best;
+            }
+
+            private static bool Same(byte[] a, byte[] b)
+            {
+                if (a.Length != b.Length) return false;
+                for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+                return true;
+            }
+        }
 
         /// <summary>Mean channel difference of the stored picture and PowerPoint's copy, both shrunk; for the tests.</summary>
         internal static float Compare(PictureSource src, byte[] shown)

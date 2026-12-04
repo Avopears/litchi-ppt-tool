@@ -147,10 +147,14 @@ namespace PptSelectionExport
                 return;
             }
 
-            if (args.Length > 1 && args[1] == "pictures")       // "pictures": only the picture export tests
+            if (args.Length > 1 && args[1] == "pictures")       // "pictures": only the picture export tests ("pictures svg": only SVG pictures)
             {
                 app = new PowerPoint.Application();
-                try { PictureTests.Run(app, outDir); }
+                try
+                {
+                    if (!(args.Length > 2 && args[2] == "svg")) PictureTests.Run(app, outDir);
+                    SvgPictureTests.Run(app, outDir);
+                }
                 finally { if (app.Presentations.Count == 0) app.Quit(); }
                 return;
             }
@@ -244,6 +248,7 @@ namespace PptSelectionExport
                     pres.Slides.Count, slide.Shapes.Count, pres.Saved, slide.FollowMasterBackground, app.Presentations.Count);
 
                 PictureTests.Run(app, outDir);
+                SvgPictureTests.Run(app, outDir);
                 AlignTests.Run(app);
                 ShapeToolsTests.Run(app);
                 StyleTests.Run(app);

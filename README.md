@@ -15,7 +15,7 @@ alternative to paid 3-D add-ins such as ThreeD Tools for these tasks.
 
 | Group | What it does |
 | --- | --- |
-| Export | Exports the selected objects as **PDF / SVG** (vector; text stays text) or **PNG / JPG** (96 – 600 DPI, stored in the file), cropped to just the selection; transparent or solid background; pictures keep all of their pixels; your presentation is not changed |
+| Export | Exports the selected objects as **PDF / SVG** (vector; text stays text) or **PNG / JPG** (96 – 600 DPI, stored in the file), cropped to just the selection; transparent or solid background; pictures keep all of their pixels, the bitmaps inside SVG pictures too; the text of SVG pictures keeps its letter spacing in the PDF; a lone SVG picture exported as SVG is its own file, at its size on the slide; your presentation is not changed |
 | Align | Align and distribute; optionally relative to the first object selected; glued connectors stay glued |
 | Rotate · Order · Merge | Rotate by 90°, flip; bring to front / send to back, forward / backward; union, combine, subtract, fragment |
 | Style | Fill colour, outline colour, weight, dashes, cap type |

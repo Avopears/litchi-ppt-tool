@@ -44,13 +44,30 @@ namespace PptSelectionExport
             public double[] Crop;
         }
 
+        /// <summary>
+        /// An SVG picture of the selection: the rectangle it covers (slide points, y down; turned with it) and the
+        /// bitmaps it holds, in order. PowerPoint draws each of them as an image of about 200 pixels per inch.
+        /// </summary>
+        internal sealed class SvgArea
+        {
+            public RectD Bounds;
+            public List<byte[]> Bitmaps;
+            /// <summary>How much wider for its height the picture is drawn than its file is.</summary>
+            public double Stretch = 1;
+        }
+
         private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
 
-        /// <summary>The PDF with the pictures replaced (the same array when none is); <paramref name="replaced"/> counts them.</summary>
-        public static byte[] Replace(byte[] pdf, IList<Target> targets, out int replaced)
+        /// <summary>
+        /// The PDF with the pictures replaced (the same array when none is); <paramref name="replaced"/> counts them.
+        /// The images drawn inside an SVG picture's rectangle, and inside no other's, are its bitmaps: in the
+        /// order they are drawn, as the SVG holds them, each checked as for the SVG (see
+        /// <see cref="PictureSources.SvgBitmaps"/>); <paramref name="bitmapsBack"/> counts those replaced.
+        /// </summary>
+        public static byte[] Replace(byte[] pdf, IList<Target> targets, IList<SvgArea> areas, out int replaced, out int bitmapsBack)
         {
-            replaced = 0;
-            if (targets.Count == 0) return pdf;
+            replaced = bitmapsBack = 0;
+            if (targets.Count == 0 && areas.Count == 0) return pdf;
             var file = new PdfFile(pdf);
             int pageNum = file.FindPage();
             var page = file.Get(pageNum) as Dictionary<string, object>;
@@ -146,8 +163,86 @@ namespace PptSelectionExport
                 }
                 replaced++;
             }
+
+            // the bitmaps of SVG pictures
+            var inside = new List<Draw>[areas.Count];
+            for (int a = 0; a < areas.Count; a++) inside[a] = new List<Draw>();
+            foreach (Draw d in draws)
+            {
+                if (chosen.ContainsKey(d.Obj)) continue;                            // a picture's
+                double[] m = d.M;
+                double cx = 0.5 * m[0] + 0.5 * m[2] + m[4] - x0, cy = y1 - (0.5 * m[1] + 0.5 * m[3] + m[5]);
+                int hit = -1, hits = 0;
+                for (int a = 0; a < areas.Count; a++)
+                {
+                    RectD r = areas[a].Bounds;
+                    if (cx < r.X - 0.5 || cx > r.Right + 0.5 || cy < r.Y - 0.5 || cy > r.Bottom + 0.5) continue;
+                    hit = a;
+                    hits++;
+                }
+                if (hits == 1) inside[hit].Add(d);
+            }
+            var given = new Dictionary<int, byte[]>();
+            var clash = new HashSet<int>();
+            for (int a = 0; a < areas.Count; a++)
+            {
+                if (inside[a].Count == 0) continue;
+                var bitmaps = new PictureSources.SvgBitmaps(areas[a].Bitmaps, areas[a].Stretch);
+                int following = 0;                  // the bitmap after the one the last image was of
+                foreach (Draw d in inside[a])
+                {
+                    int obj = d.Obj;
+                    var shown = file.Get(obj) as PdfStream;
+                    if (shown == null) continue;
+                    int j;
+                    using (Bitmap seen = Shown(file, shown))
+                    {
+                        if (seen == null) continue;
+                        j = bitmaps.Pick(seen, following);
+                    }
+                    if (j < 0) continue;
+                    following = j + 1;
+                    // one image drawn twice (PowerPoint keeps a bitmap two SVG pictures hold once): the same bitmap both times
+                    byte[] had;
+                    if (given.TryGetValue(obj, out had) && !SameBytes(had, bitmaps[j])) clash.Add(obj);
+                    else given[obj] = bitmaps[j];
+                }
+            }
+            foreach (KeyValuePair<int, byte[]> g in given)
+            {
+                if (clash.Contains(g.Key) || objects.ContainsKey(g.Key)) continue;
+                Replacement rep = null;
+                try
+                {
+                    using (var ms = new MemoryStream(g.Value))
+                    using (Image img = Image.FromStream(ms, false, false))
+                        rep = Build(g.Value, img, RotateFlipType.RotateNoneFlipNone);
+                }
+                catch (ArgumentException) { }
+                catch (System.Runtime.InteropServices.ExternalException) { }
+                catch (OutOfMemoryException) { }
+                if (rep == null) continue;
+                string dict = rep.Dict;
+                if (rep.Mask != null)
+                {
+                    int maskNum = next++;
+                    objects[maskNum] = Obj(maskNum, 0, rep.Mask.Dict, rep.Mask.Data);
+                    dict += "/SMask " + maskNum + " 0 R";
+                }
+                objects[g.Key] = Obj(g.Key, file.Gen(g.Key), dict, rep.Data);
+                bitmapsBack++;
+            }
+
             if (objects.Count == 0) return pdf;
             return Append(pdf, file, objects, next);
+        }
+
+        private static bool SameBytes(byte[] a, byte[] b)
+        {
+            if (a == b) return true;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
         }
 
         private static bool SameCrop(double[] a, double[] b)
@@ -543,29 +638,29 @@ namespace PptSelectionExport
             }
         }
 
-        // ------------------------------------------------------------------ reading a PDF
+        // ------------------------------------------------------------------ reading a PDF (the tests read with it too)
 
-        private sealed class PdfRef { public int Num, Gen; }
-        private sealed class PdfName { public string V; }
-        private sealed class PdfOp { public string V; }
-        private sealed class PdfStr { }
+        internal sealed class PdfRef { public int Num, Gen; }
+        internal sealed class PdfName { public string V; }
+        internal sealed class PdfOp { public string V; }
+        internal sealed class PdfStr { }
 
-        private sealed class PdfStream
+        internal sealed class PdfStream
         {
             public Dictionary<string, object> Dict;
             public int Start, Length;
         }
 
-        private static object Value(Dictionary<string, object> d, string key)
+        internal static object Value(Dictionary<string, object> d, string key)
         {
             object v;
             return d != null && d.TryGetValue(key, out v) ? v : null;
         }
 
-        private static double Num(object o) { return o is double ? (double)o : 0; }
+        internal static double Num(object o) { return o is double ? (double)o : 0; }
 
         /// <summary>A PDF with classic cross-reference tables (as PowerPoint writes it): objects by number.</summary>
-        private sealed class PdfFile
+        internal sealed class PdfFile
         {
             private readonly byte[] b;
             private readonly Dictionary<int, long> offsets = new Dictionary<int, long>();
@@ -727,7 +822,7 @@ namespace PptSelectionExport
         }
 
         /// <summary>PDF tokens and objects, for files and for content streams.</summary>
-        private sealed class Lexer
+        internal sealed class Lexer
         {
             private readonly byte[] b;
             public int Pos;
