@@ -26,6 +26,8 @@ namespace PptSelectionExport
         public bool FillNone = false;
         public Color OutlineColor = Color.Black;
         public bool OutlineNone = false;
+        /// <summary>What the text colour button last applied.</summary>
+        public Color TextColor = Color.Black;
         public float OutlineWeight = 1.5f;
         public int OutlineDash = 0;
         /// <summary>Index into LineCaps.Caps; PowerPoint draws new lines with flat caps.</summary>
@@ -104,6 +106,7 @@ namespace PptSelectionExport
                     Color sc;
                     if (TryParseHex(Convert.ToString(k.GetValue("FillColor", ""), CultureInfo.InvariantCulture), out sc)) s.FillColor = sc;
                     if (TryParseHex(Convert.ToString(k.GetValue("OutlineColor", ""), CultureInfo.InvariantCulture), out sc)) s.OutlineColor = sc;
+                    if (TryParseHex(Convert.ToString(k.GetValue("TextColor", ""), CultureInfo.InvariantCulture), out sc)) s.TextColor = sc;
                     s.FillNone = Convert.ToInt32(k.GetValue("FillNone", 0), CultureInfo.InvariantCulture) != 0;
                     s.OutlineNone = Convert.ToInt32(k.GetValue("OutlineNone", 0), CultureInfo.InvariantCulture) != 0;
                     float weight;
@@ -169,6 +172,7 @@ namespace PptSelectionExport
                     k.SetValue("FillNone", FillNone ? 1 : 0, RegistryValueKind.DWord);
                     k.SetValue("OutlineColor", ToHex(OutlineColor), RegistryValueKind.String);
                     k.SetValue("OutlineNone", OutlineNone ? 1 : 0, RegistryValueKind.DWord);
+                    k.SetValue("TextColor", ToHex(TextColor), RegistryValueKind.String);
                     k.SetValue("OutlineWeight", OutlineWeight.ToString("0.##", CultureInfo.InvariantCulture), RegistryValueKind.String);
                     k.SetValue("OutlineDash", OutlineDash, RegistryValueKind.DWord);
                     k.SetValue("OutlineCap", OutlineCap, RegistryValueKind.DWord);

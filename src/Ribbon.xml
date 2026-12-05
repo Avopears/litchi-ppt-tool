@@ -116,7 +116,7 @@
                     screentip="{{merge.fragment.label}}" supertip="{{merge.fragment.super}}" />
           </box>
         </group>
-        <!-- fill and outline of the selected shapes: three rows of drop-down lists (colours, weight and dashes, cap type) -->
+        <!-- fill, outline and text of the selected shapes: three rows of drop-down lists (colours, weight and dashes, cap type) -->
         <group id="grpStyle" label="{{grp.style}}" getImage="GetImage">
           <box id="boxStyleColor" boxStyle="horizontal">
             <gallery id="galFill" label="{{style.fill.label}}" getImage="GetImage" columns="12" itemWidth="18" itemHeight="18"
@@ -125,6 +125,7 @@
                      screentip="{{style.fill.tip}}" supertip="{{style.fill.super}}">
               <button id="btnFillNone" label="{{style.fill.none}}" getImage="GetImage" onAction="OnStyleButton" />
               <button id="btnFillMore" label="{{color.more}}" getImage="GetImage" onAction="OnStyleButton" />
+              <button id="btnFillPick" label="{{style.eyedropper}}" getImage="GetImage" onAction="OnStyleButton" />
             </gallery>
             <gallery id="galOutline" label="{{style.outline.label}}" getImage="GetImage" columns="12" itemWidth="18" itemHeight="18"
                      showItemLabel="false" getItemCount="GetColorCount" getItemID="GetColorId" getItemImage="GetColorImage"
@@ -132,6 +133,14 @@
                      screentip="{{style.outline.tip}}" supertip="{{style.outline.super}}">
               <button id="btnOutlineNone" label="{{style.outline.none}}" getImage="GetImage" onAction="OnStyleButton" />
               <button id="btnOutlineMore" label="{{color.more}}" getImage="GetImage" onAction="OnStyleButton" />
+              <button id="btnOutlinePick" label="{{style.eyedropper}}" getImage="GetImage" onAction="OnStyleButton" />
+            </gallery>
+            <gallery id="galText" label="{{style.text.label}}" getImage="GetImage" columns="12" itemWidth="18" itemHeight="18"
+                     showItemLabel="false" getItemCount="GetColorCount" getItemID="GetColorId" getItemImage="GetColorImage"
+                     getItemScreentip="GetColorTip" getSelectedItemIndex="GetColorIndex" onAction="OnColorPicked"
+                     screentip="{{style.text.tip}}" supertip="{{style.text.super}}">
+              <button id="btnTextMore" label="{{color.more}}" getImage="GetImage" onAction="OnStyleButton" />
+              <button id="btnTextPick" label="{{style.eyedropper}}" getImage="GetImage" onAction="OnStyleButton" />
             </gallery>
           </box>
           <box id="boxStyleLine" boxStyle="horizontal">

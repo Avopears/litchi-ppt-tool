@@ -140,8 +140,8 @@ namespace PptSelectionExport
                     else if (args.Length > 2 && args[2] == "corner") { CornerTests.Run(app); ShapeSizeTests.Run(app); TextSizeTests.Run(app); TextFontTests.Run(app); }
                     else if (args.Length > 2 && args[2] == "threed") ThreeDTests.Run(app, outDir);  // "align threed": only the 3-D tests
                     else if (args.Length > 2 && args[2] == "symbols") SymbolTests.Run(app, outDir); // "align symbols": only the symbol library
-                    else if (args.Length > 2 && args[2] == "style") StyleTests.Run(app);        // "align style": only fill, outline, weight, dashes
-                    else { AlignTests.Run(app); ShapeToolsTests.Run(app); StyleTests.Run(app); CornerTests.Run(app); ShapeSizeTests.Run(app); ThreeDTests.Run(app, outDir); TextSizeTests.Run(app); TextFontTests.Run(app); CapTests.Run(app); MatrixTests.Run(app); ResizeTests.Run(app); SlimTests.Run(app); SymbolTests.Run(app, outDir); }
+                    else if (args.Length > 2 && args[2] == "style") { StyleTests.Run(app); TextColorTests.Run(app); }   // "align style": fill, outline, weight, dashes, text colour
+                    else { AlignTests.Run(app); ShapeToolsTests.Run(app); StyleTests.Run(app); CornerTests.Run(app); ShapeSizeTests.Run(app); ThreeDTests.Run(app, outDir); TextSizeTests.Run(app); TextFontTests.Run(app); TextColorTests.Run(app); CapTests.Run(app); MatrixTests.Run(app); ResizeTests.Run(app); SlimTests.Run(app); SymbolTests.Run(app, outDir); }
                 }
                 finally { if (app.Presentations.Count == 0) app.Quit(); }
                 return;
@@ -257,6 +257,7 @@ namespace PptSelectionExport
                 ThreeDTests.Run(app, outDir);
                 TextSizeTests.Run(app);
                 TextFontTests.Run(app);
+                TextColorTests.Run(app);
                 CapTests.Run(app);
                 MatrixTests.Run(app);
                 ResizeTests.Run(app);

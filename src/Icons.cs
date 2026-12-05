@@ -451,6 +451,58 @@ namespace PptSelectionExport
             return bmp;
         }
 
+        /// <summary>"Text colour": a letter A above a bar in the colour that is current for it, as the other two.</summary>
+        public static Bitmap TextColor(Color color, int logical)
+        {
+            int px = (int)Math.Round(logical * Scale);
+            float u = px / 16f;
+            var bmp = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var pen = new Pen(AlignRed, 2f * u) { LineJoin = LineJoin.Miter, StartCap = LineCap.Flat, EndCap = LineCap.Flat })
+                {
+                    g.DrawLines(pen, new[] { new PointF(3.6f * u, 10f * u), new PointF(8f * u, 0.8f * u), new PointF(12.4f * u, 10f * u) });
+                    g.DrawLine(pen, 5.4f * u, 6.6f * u, 10.6f * u, 6.6f * u);
+                }
+                g.SmoothingMode = SmoothingMode.None;
+                int x0, x1, y0, y1;
+                SnapSpan(1, 14, u, out x0, out x1);
+                SnapSpan(11.5f, 4.5f, u, out y0, out y1);
+                var bar = new Rectangle(x0, y0, x1 - x0, y1 - y0);
+                Color fill = Color.FromArgb(255, color);
+                using (var b = new SolidBrush(fill)) g.FillRectangle(b, bar);
+                if (fill.GetBrightness() > 0.8f)
+                    using (var pen = new Pen(Color.FromArgb(140, 140, 140), 1f)) g.DrawRectangle(pen, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
+            }
+            return bmp;
+        }
+
+        /// <summary>"Eyedropper": a pipette, its bulb at the top right and its tip at the bottom left.</summary>
+        public static Bitmap Eyedropper(int logical)
+        {
+            int px = (int)Math.Round(logical * Scale);
+            float u = px / 16f;
+            var bmp = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TranslateTransform(8f * u, 8f * u);
+                g.RotateTransform(45f);                                  // drawn upright, turned to point down to the left
+                using (var dark = new SolidBrush(Color.FromArgb(80, 80, 80)))
+                using (var red = new SolidBrush(AlignRed))
+                using (var glass = new Pen(Color.FromArgb(80, 80, 80), 1.2f * u))
+                {
+                    using (GraphicsPath bulb = RoundRect(new RectangleF(-2.6f * u, -8.6f * u, 5.2f * u, 4.6f * u), 2f * u)) g.FillPath(dark, bulb);
+                    g.FillRectangle(dark, -3.8f * u, -4.4f * u, 7.6f * u, 1.8f * u);                         // the collar
+                    g.DrawRectangle(glass, -1.6f * u, -2.6f * u, 3.2f * u, 7.4f * u);                       // the glass tube
+                    g.FillRectangle(red, -1.0f * u, 0.8f * u, 2.0f * u, 3.6f * u);                         // the colour taken up
+                    g.FillPolygon(dark, new[] { new PointF(-1.6f * u, 4.8f * u), new PointF(1.6f * u, 4.8f * u), new PointF(0.25f * u, 8.4f * u), new PointF(-0.25f * u, 8.4f * u) });
+                }
+            }
+            return bmp;
+        }
+
         /// <summary>Glyph of "weight": three lines, thin to thick.</summary>
         public static Bitmap Weight(int logical)
         {

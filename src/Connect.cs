@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.8.0")]
-[assembly: AssemblyFileVersion("1.12.8.0")]
+[assembly: AssemblyVersion("1.12.9.0")]
+[assembly: AssemblyFileVersion("1.12.9.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -179,13 +179,18 @@ namespace PptSelectionExport
                     // shape style: the buttons show what they applied last
                     case "galFill": bmp = Icons.StyleColor(false, _settings.FillNone ? (Color?)null : _settings.FillColor, 16); break;
                     case "galOutline": bmp = Icons.StyleColor(true, _settings.OutlineNone ? (Color?)null : _settings.OutlineColor, 16); break;
+                    case "galText": bmp = Icons.TextColor(_settings.TextColor, 16); break;
                     case "galWeight": bmp = Icons.Weight(16); break;
                     case "galDash": bmp = Icons.Dashes(16); break;
                     case "galCap": bmp = Icons.Cap(16); break;
                     case "btnFillNone":
                     case "btnOutlineNone": bmp = Icons.NoColor(16); break;
                     case "btnFillMore":
-                    case "btnOutlineMore": bmp = Icons.Palette(16); break;
+                    case "btnOutlineMore":
+                    case "btnTextMore": bmp = Icons.Palette(16); break;
+                    case "btnFillPick":
+                    case "btnOutlinePick":
+                    case "btnTextPick": bmp = Icons.Eyedropper(16); break;
                     case "grpStyle": bmp = Icons.StyleColor(false, _settings.FillColor, 32); break;
                     default:
                         Color c;
@@ -1591,12 +1596,23 @@ namespace PptSelectionExport
             return index >= 0 && index < colors.Count ? "#" + Settings.ToHex(colors[index]) : "";
         }
 
+        /// <summary>What a colour list colours: shape fills, outlines and lines, or text.</summary>
+        private enum ColorTarget { Fill, Outline, Text }
+
+        private static ColorTarget TargetOf(string controlId)
+        {
+            if (controlId.StartsWith("galOutline", StringComparison.Ordinal) || controlId.StartsWith("btnOutline", StringComparison.Ordinal)) return ColorTarget.Outline;
+            if (controlId.StartsWith("galText", StringComparison.Ordinal) || controlId.StartsWith("btnText", StringComparison.Ordinal)) return ColorTarget.Text;
+            return ColorTarget.Fill;
+        }
+
         /// <summary>Marks the colour the button applied last, when it is in the grid.</summary>
         public int GetColorIndex(Office.IRibbonControl control)
         {
-            bool outline = control.Id == "galOutline";
-            if (outline ? _settings.OutlineNone : _settings.FillNone) return -1;
-            int argb = Color.FromArgb(255, outline ? _settings.OutlineColor : _settings.FillColor).ToArgb();
+            ColorTarget target = TargetOf(control.Id);
+            if ((target == ColorTarget.Outline && _settings.OutlineNone) || (target == ColorTarget.Fill && _settings.FillNone)) return -1;
+            Color last = target == ColorTarget.Outline ? _settings.OutlineColor : target == ColorTarget.Text ? _settings.TextColor : _settings.FillColor;
+            int argb = Color.FromArgb(255, last).ToArgb();
             List<Color> colors = StyleColors();
             for (int i = 0; i < colors.Count; i++) if (colors[i].ToArgb() == argb) return i;
             return -1;
@@ -1606,18 +1622,30 @@ namespace PptSelectionExport
         {
             List<Color> colors = StyleColors();
             if (selectedIndex < 0 || selectedIndex >= colors.Count) return;
-            ApplyColor(control.Id == "galOutline", colors[selectedIndex]);
+            ApplyColor(TargetOf(control.Id), colors[selectedIndex]);
         }
 
-        /// <summary>The buttons under the lists: no fill / no outline, more colours, more weights.</summary>
+        /// <summary>The buttons under the lists: no fill / no outline, more colours, the eyedropper, more weights.</summary>
         public void OnStyleButton(Office.IRibbonControl control)
         {
             switch (control.Id)
             {
-                case "btnFillNone": ApplyColor(false, null); break;
-                case "btnOutlineNone": ApplyColor(true, null); break;
-                case "btnFillMore": PickStyleColor(false); break;
-                case "btnOutlineMore": PickStyleColor(true); break;
+                case "btnFillNone": ApplyColor(ColorTarget.Fill, null); break;
+                case "btnOutlineNone": ApplyColor(ColorTarget.Outline, null); break;
+                case "btnFillMore":
+                case "btnOutlineMore":
+                case "btnTextMore": PickStyleColor(TargetOf(control.Id)); break;
+                case "btnFillPick":
+                case "btnOutlinePick":
+                case "btnTextPick":
+                    ColorTarget target = TargetOf(control.Id);
+                    // a moment later, once the menu has closed: the screen is taken as it is then
+                    Eyedropper.PickLater(Owner, picked =>
+                    {
+                        _settings.AddRecent(picked);
+                        ApplyColor(target, picked);
+                    });
+                    break;
                 case "btnWeightMore":
                     IWin32Window owner = Owner();
                     using (var dlg = new NumberForm(Strings.T("weight.title"), Strings.T("weight.caption"), Strings.T("weight.hint"),
@@ -1630,37 +1658,64 @@ namespace PptSelectionExport
             }
         }
 
-        private void PickStyleColor(bool outline)
+        private void PickStyleColor(ColorTarget target)
         {
             IWin32Window owner = Owner();
-            Color current = outline ? _settings.OutlineColor : _settings.FillColor;
-            using (var dlg = new ColorPickerForm(current, _settings.RecentColors, owner, Strings.T(outline ? "picker.outline" : "picker.fill")))
+            Color current = target == ColorTarget.Outline ? _settings.OutlineColor : target == ColorTarget.Text ? _settings.TextColor : _settings.FillColor;
+            string title = Strings.T(target == ColorTarget.Outline ? "picker.outline" : target == ColorTarget.Text ? "picker.text" : "picker.fill");
+            using (var dlg = new ColorPickerForm(current, _settings.RecentColors, owner, title))
             {
                 if (dlg.ShowDialog(owner) != DialogResult.OK) return;
                 _settings.AddRecent(dlg.SelectedColor);
-                ApplyColor(outline, dlg.SelectedColor);
+                ApplyColor(target, dlg.SelectedColor);
             }
         }
 
         /// <param name="color">Null = no fill / no outline.</param>
-        private void ApplyColor(bool outline, Color? color)
+        private void ApplyColor(ColorTarget target, Color? color)
         {
             // the button remembers a colour only once it has really been applied
-            if (ApplyStyle(range => outline ? StyleTools.SetOutlineColor(range, color) : StyleTools.SetFill(range, color)))
+            bool done;
+            if (target == ColorTarget.Text) done = color.HasValue && ApplyTextColor(color.Value);
+            else done = ApplyStyle(range => target == ColorTarget.Outline ? StyleTools.SetOutlineColor(range, color) : StyleTools.SetFill(range, color));
+            if (done)
             {
-                if (outline)
+                switch (target)
                 {
-                    _settings.OutlineNone = !color.HasValue;
-                    if (color.HasValue) _settings.OutlineColor = Color.FromArgb(255, color.Value);
-                }
-                else
-                {
-                    _settings.FillNone = !color.HasValue;
-                    if (color.HasValue) _settings.FillColor = Color.FromArgb(255, color.Value);
+                    case ColorTarget.Outline:
+                        _settings.OutlineNone = !color.HasValue;
+                        if (color.HasValue) _settings.OutlineColor = Color.FromArgb(255, color.Value);
+                        break;
+                    case ColorTarget.Fill:
+                        _settings.FillNone = !color.HasValue;
+                        if (color.HasValue) _settings.FillColor = Color.FromArgb(255, color.Value);
+                        break;
+                    default:
+                        _settings.TextColor = Color.FromArgb(255, color.Value);
+                        break;
                 }
             }
             _settings.Save();
-            RefreshStyle("galFill", "galOutline");      // both: the recent colours are shared
+            RefreshStyle("galFill", "galOutline", "galText");      // all: the recent colours are shared
+        }
+
+        /// <summary>Colours the selected text (or all text of the selected shapes) as one undo step; false when nothing was coloured.</summary>
+        private bool ApplyTextColor(Color color)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                TextSelection.Target target;
+                PowerPoint.Selection selection = FontSelection(owner, "title.style", out target);
+                if (selection == null) return false;
+                if (TextColorTools.TryApply(selection, color, StartUndoEntry)) return true;
+                OpenFontDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("title.style"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            return false;
         }
 
         public int GetWeightCount(Office.IRibbonControl control) { return StyleTools.Weights.Length; }

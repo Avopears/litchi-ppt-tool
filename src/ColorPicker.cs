@@ -55,6 +55,8 @@ namespace PptSelectionExport
     internal sealed class FlatButton : Control
     {
         public bool Primary;
+        /// <summary>Drawn in place of the text, which stays the button's name for screen readers.</summary>
+        public Image Icon;
         private bool _hover, _down;
 
         public FlatButton()
@@ -116,7 +118,8 @@ namespace PptSelectionExport
                 using (var pen = new Pen(Primary ? Color.FromArgb(200, 255, 255, 255) : Look.TextSoft, 1f) { DashStyle = DashStyle.Dot })
                     g.DrawPath(pen, p);
             }
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
+            if (Icon != null) g.DrawImage(Icon, (Width - Icon.Width) / 2, (Height - Icon.Height) / 2, Icon.Width, Icon.Height);
+            else TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
 
@@ -369,7 +372,8 @@ namespace PptSelectionExport
 
         private readonly CloseButton _close = new CloseButton();
         private readonly FieldBox _hex = new FieldBox(), _r = new FieldBox(), _g = new FieldBox(), _b = new FieldBox();
-        private readonly FlatButton _ok = new FlatButton(), _cancel = new FlatButton();
+        private readonly FlatButton _ok = new FlatButton(), _cancel = new FlatButton(), _pick = new FlatButton();
+        private readonly ToolTip _tips = new ToolTip();
 
         private Rectangle _svRect, _wheelRect, _previewRect;
         private PointF _wheelCenter;
@@ -413,6 +417,9 @@ namespace PptSelectionExport
             _ok.Click += delegate { DialogResult = DialogResult.OK; };
             _cancel.Text = Strings.T("picker.cancel");
             _cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
+            _pick.Text = Strings.T("picker.eyedropper");
+            _pick.Click += delegate { PickFromScreen(); };
+            _tips.SetToolTip(_pick, Strings.T("picker.eyedropper"));
             _hex.Prefix = "#";
             _hex.Box.MaxLength = 7;
             _hex.Box.AccessibleName = "Hex";
@@ -430,7 +437,7 @@ namespace PptSelectionExport
             }
             foreach (FieldBox f in new[] { _hex, _r, _g, _b }) f.Box.Leave += delegate { ShowValues(null); };
 
-            Controls.AddRange(new Control[] { _close, _hex, _r, _g, _b, _cancel, _ok });
+            Controls.AddRange(new Control[] { _close, _hex, _pick, _r, _g, _b, _cancel, _ok });
         }
 
         // ------------------------------------------------------------------ window
@@ -493,7 +500,10 @@ namespace PptSelectionExport
             const int colX = 316, colW = W - Pad - colX;
             _previewRect = R(colX, 84, colW, 56);
             _hexLabelY = 172;
-            Place(_hex, colX, 192, colW, 34);
+            Place(_hex, colX, 192, colW - 44, 34);
+            Place(_pick, colX + colW - 34, 192, 34, 34);
+            if (_pick.Icon != null) _pick.Icon.Dispose();
+            _pick.Icon = Icons.Eyedropper(16);
             _rgbLabelY = 240;
             int fw = (colW - 2 * 10) / 3;
             Place(_r, colX, 260, fw, 34);
@@ -559,9 +569,32 @@ namespace PptSelectionExport
             {
                 if (_svBitmap != null) _svBitmap.Dispose();
                 if (_ringBitmap != null) _ringBitmap.Dispose();
+                if (_pick.Icon != null) _pick.Icon.Dispose();
+                _tips.Dispose();
                 foreach (Font f in new[] { _titleFont, _labelFont, _fieldFont, _buttonFont }) if (f != null) f.Dispose();
             }
             base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// The eyedropper: this window steps aside (with its shadow) while the screen is taken, and the colour picked
+        /// becomes the new one.
+        /// </summary>
+        private void PickFromScreen()
+        {
+            Point at = Location;
+            Color? picked;
+            try
+            {
+                Location = new Point(-32000, -32000);
+                Update();
+                if (Owner != null) Owner.Update();
+                System.Threading.Thread.Sleep(120);         // until the screen shows what was under it
+                picked = Eyedropper.Pick(this);
+            }
+            finally { Location = at; }
+            Activate();
+            if (picked.HasValue) SetColor(picked.Value, null);
         }
 
         // ------------------------------------------------------------------ colour state

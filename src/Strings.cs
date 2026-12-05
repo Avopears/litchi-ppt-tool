@@ -147,15 +147,23 @@ namespace PptSelectionExport
             { "style.fill.label", new[] { "填充", "Fill" } },
             { "style.fill.tip", new[] { "形状填充颜色", "Shape fill color" } },
             { "style.fill.super", new[] {
-                "给选中的形状换填充颜色：点色块立即生效。下面是“无填充”和“其他颜色…”（打开选色窗口，可以输入色值）。线条没有填充，会被跳过；组合里的每个形状都会改。",
-                "Changes the fill color of the selected shapes: click a swatch to apply it. Below are No Fill and More Colors… (opens the color picker, where you can type a value). Lines have no fill and are skipped; every shape inside a group is changed." } },
+                "给选中的形状换填充颜色：点色块立即生效。下面是“无填充”“其他颜色…”（打开选色窗口，可以输入色值）和“取色器”（从屏幕上任意位置取一个颜色）。线条没有填充，会被跳过；组合里的每个形状都会改。",
+                "Changes the fill color of the selected shapes: click a swatch to apply it. Below are No Fill, More Colors… (opens the color picker, where you can type a value) and Eyedropper (takes a color from anywhere on the screen). Lines have no fill and are skipped; every shape inside a group is changed." } },
             { "style.fill.none", new[] { "无填充", "No Fill" } },
             { "style.outline.label", new[] { "轮廓", "Outline" } },
             { "style.outline.tip", new[] { "轮廓 / 线条颜色", "Outline / line color" } },
             { "style.outline.super", new[] {
-                "给选中的形状换轮廓颜色，对线条和连接线就是线条本身的颜色：点色块立即生效。下面是“无轮廓”和“其他颜色…”。",
-                "Changes the outline color of the selected shapes; for lines and connectors that is the color of the line itself. Click a swatch to apply it. Below are No Outline and More Colors…." } },
+                "给选中的形状换轮廓颜色，对线条和连接线就是线条本身的颜色：点色块立即生效。下面是“无轮廓”“其他颜色…”和“取色器”。",
+                "Changes the outline color of the selected shapes; for lines and connectors that is the color of the line itself. Click a swatch to apply it. Below are No Outline, More Colors… and Eyedropper." } },
             { "style.outline.none", new[] { "无轮廓", "No Outline" } },
+            { "style.text.label", new[] { "文字", "Text" } },
+            { "style.text.tip", new[] { "文字颜色", "Text color" } },
+            { "style.text.super", new[] {
+                "给文字换颜色：正在编辑文字时改选中的那几个字；选中文本框、形状或表格时改里面的全部文字（组合里的也会改）。下面是“其他颜色…”和“取色器”。图表和 SmartArt 里的文字会打开 PowerPoint 的“字体”窗口。",
+                "Changes the color of text: while you edit text, of the characters selected; with text boxes, shapes or tables selected, of all their text (inside groups too). Below are More Colors… and Eyedropper. For text in charts and SmartArt PowerPoint's Font window opens." } },
+            { "style.eyedropper", new[] { "取色器", "Eyedropper" } },
+            { "eyedropper.title", new[] { "取色器", "Eyedropper" } },
+            { "eyedropper.hint", new[] { "单击取色，Esc 取消", "Click: pick · Esc: cancel" } },
             { "style.weight.label", new[] { "粗细", "Weight" } },
             { "style.weight.tip", new[] { "轮廓 / 线条粗细", "Outline / line weight" } },
             { "style.weight.super", new[] {
@@ -604,6 +612,8 @@ namespace PptSelectionExport
             // ---- colour picker
             { "picker.fill", new[] { "填充颜色", "Fill color" } },
             { "picker.outline", new[] { "轮廓颜色", "Outline color" } },
+            { "picker.text", new[] { "文字颜色", "Text color" } },
+            { "picker.eyedropper", new[] { "从屏幕上取色", "Pick a color from the screen" } },
             { "picker.title", new[] { "背景颜色", "Background color" } },
             { "picker.new", new[] { "新颜色", "New" } },
             { "picker.current", new[] { "当前", "Current" } },

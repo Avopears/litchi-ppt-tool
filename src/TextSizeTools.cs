@@ -67,6 +67,49 @@ namespace PptSelectionExport
         }
     }
 
+    /// <summary>The colour of the selected text, as PowerPoint's Font Color sets it: the letters filled with one colour.</summary>
+    internal static class TextColorTools
+    {
+        /// <summary>
+        /// Colours the selected text: the characters selected (or the insertion point), else all of the text of the selected
+        /// shapes and tables. False means the selection needs PowerPoint's own font command (a chart, SmartArt).
+        /// </summary>
+        public static bool TryApply(PowerPoint.Selection selection, System.Drawing.Color color, Action startUndo)
+        {
+            var fonts = new List<Office.Font2>();
+            if (!TextSelection.VisitFonts(selection, delegate(Office.Font2 font) { fonts.Add(font); return true; })) return false;
+            if (fonts.Count == 0) return true;
+            if (startUndo != null) startUndo();
+            int rgb = System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.FromArgb(255, color));
+            foreach (Office.Font2 font in fonts)
+            {
+                Office.FillFormat fill = font.Fill;
+                fill.Visible = Office.MsoTriState.msoTrue;
+                fill.Solid();
+                fill.ForeColor.RGB = rgb;
+            }
+            return true;
+        }
+
+        /// <summary>The colour all of the selected text has, or null when it varies, is not one solid colour or cannot be read.</summary>
+        public static System.Drawing.Color? Current(PowerPoint.Selection selection)
+        {
+            int rgb = -1;
+            bool same = true;
+            bool read = TextSelection.VisitFonts(selection, delegate(Office.Font2 font)
+            {
+                Office.FillFormat fill = font.Fill;
+                if (fill.Type != Office.MsoFillType.msoFillSolid) { same = false; return false; }
+                int c = fill.ForeColor.RGB;
+                if (rgb < 0) rgb = c;
+                else if (c != rgb) same = false;
+                return same;
+            });
+            if (!read || !same || rgb < 0) return null;
+            return System.Drawing.ColorTranslator.FromOle(rgb);
+        }
+    }
+
     /// <summary>Read the exact font runs a text-format command may act on, including an insertion point.</summary>
     internal static class TextSelection
     {
