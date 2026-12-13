@@ -156,7 +156,7 @@ namespace PptSelectionExport
                 "给选中的形状换轮廓颜色，对线条和连接线就是线条本身的颜色：点色块立即生效。下面是“无轮廓”“其他颜色…”和“取色器”。",
                 "Changes the outline color of the selected shapes; for lines and connectors that is the color of the line itself. Click a swatch to apply it. Below are No Outline, More Colors… and Eyedropper." } },
             { "style.outline.none", new[] { "无轮廓", "No Outline" } },
-            { "style.text.label", new[] { "文字", "Text" } },
+            { "style.text.label", new[] { "颜色", "Color" } },
             { "style.text.tip", new[] { "文字颜色", "Text color" } },
             { "style.text.super", new[] {
                 "给文字换颜色：正在编辑文字时改选中的那几个字；选中文本框、形状或表格时改里面的全部文字（组合里的也会改）。下面是“其他颜色…”和“取色器”。图表和 SmartArt 里的文字会打开 PowerPoint 的“字体”窗口。",
@@ -193,7 +193,8 @@ namespace PptSelectionExport
             { "cap.flat", new[] { "平", "Flat" } },
 
             // ---- ribbon: corner radius and font
-            { "grp.cornersfont", new[] { "形状与字体", "Shape & Font" } },
+            { "grp.shape", new[] { "形状", "Shape" } },
+            { "grp.text", new[] { "文字", "Text" } },
             { "corner.label", new[] { "圆角", "Corners" } },
             { "corner.tip", new[] { "圆角半径", "Corner radius" } },
             { "corner.super", new[] {
@@ -218,8 +219,8 @@ namespace PptSelectionExport
             { "shapesize.label", new[] { "宽高", "Size" } },
             { "shapesize.tip", new[] { "宽度和高度", "Width and Height" } },
             { "shapesize.super", new[] {
-                "设置选中对象的宽度和高度（厘米），边输入边在幻灯片上预览，按“确定”保留，按“取消”或 Esc 还原。锁定比例时改一个，另一个按比例跟着变；也可以输入百分比（如 50%）按比例缩放。选了多个对象时，只有改过的那一项会用到全部对象上。左上角位置不变。↑ ↓ 键每次 0.1 厘米，按住 Shift 每次 1 厘米。",
-                "Sets the width and height of the selected objects, in centimetres, previewed on the slide as you type: OK keeps it, Cancel or Esc puts everything back. With the proportions locked, the other side follows; a percentage (such as 50%) scales by itself. With several objects selected, only the side you changed is applied to all of them. The top-left corner stays where it is. Up and Down step 0.1 cm, 1 cm with Shift." } },
+                "设置选中对象的宽度和高度（厘米），边输入边在幻灯片上预览，按“确定”保留，按“取消”或 Esc 还原。锁定比例时改一个，另一个按比例跟着变；也可以输入百分比（如 50%）按比例缩放。选了多个对象时，只有改过的那一项会用到全部对象上；也可以点“以宽为准”“以高为准”或“宽高都一致”，让其他对象对上第一个选中的。左上角位置不变。↑ ↓ 键每次 0.1 厘米，按住 Shift 每次 1 厘米。",
+                "Sets the width and height of the selected objects, in centimetres, previewed on the slide as you type: OK keeps it, Cancel or Esc puts everything back. With the proportions locked, the other side follows; a percentage (such as 50%) scales by itself. With several objects selected, only the side you changed is applied to all of them; or press Same Width, Same Height or Same Size to have the others match the first object selected. The top-left corner stays where it is. Up and Down step 0.1 cm, 1 cm with Shift." } },
             { "shapesize.title", new[] { "宽高", "Width and height" } },
             { "shapesize.width", new[] { "宽度（厘米）", "Width (cm)" } },
             { "shapesize.height", new[] { "高度（厘米）", "Height (cm)" } },
@@ -229,6 +230,24 @@ namespace PptSelectionExport
             { "shapesize.hint", new[] { "左上角位置不变", "The top-left corner stays where it is" } },
             { "shapesize.hint.many", new[] { "改过的那一项用到所有对象上，另一项各自不变", "The side you change goes to every object; the other stays as it is" } },
             { "shapesize.hint.many.lock", new[] { "每个对象按各自的比例变化", "Each object keeps its own proportions" } },
+            { "shapesize.lock.short", new[] { "锁定比例", "Lock Proportions" } },
+            { "shapesize.same.width", new[] { "以宽为准", "Same Width" } },
+            { "shapesize.same.height", new[] { "以高为准", "Same Height" } },
+            { "shapesize.same.size", new[] { "宽高都一致", "Same Size" } },
+            { "shapesize.same.width.tip", new[] {
+                "其他对象和第一个一样宽：锁定比例时高度按各自的比例变，不锁定时高度不变。再点一次取消。",
+                "The others as wide as the first one: with the proportions locked their heights follow, else they stay. Press again to let go." } },
+            { "shapesize.same.height.tip", new[] {
+                "其他对象和第一个一样高：锁定比例时宽度按各自的比例变，不锁定时宽度不变。再点一次取消。",
+                "The others as high as the first one: with the proportions locked their widths follow, else they stay. Press again to let go." } },
+            { "shapesize.same.size.tip", new[] {
+                "其他对象的宽和高都和第一个一样，不管比例。再点一次取消。",
+                "The others as wide and as high as the first one, whatever their proportions. Press again to let go." } },
+            { "shapesize.hint.same.width", new[] { "其他对象和第一个一样宽，高度不变", "The others as wide as the first; heights stay" } },
+            { "shapesize.hint.same.width.lock", new[] { "其他对象和第一个一样宽，高度按各自的比例", "The others as wide as the first, keeping their proportions" } },
+            { "shapesize.hint.same.height", new[] { "其他对象和第一个一样高，宽度不变", "The others as high as the first; widths stay" } },
+            { "shapesize.hint.same.height.lock", new[] { "其他对象和第一个一样高，宽度按各自的比例", "The others as high as the first, keeping their proportions" } },
+            { "shapesize.hint.same.size", new[] { "其他对象的宽和高都和第一个一样（比例可能会变）", "The others as large as the first (proportions may change)" } },
             { "shapesize.invalid", new[] { "请输入 0.01 到 1422 厘米之间的长度，或者百分比", "Enter a length from 0.01 to 1422 cm, or a percentage" } },
             { "shapesize.note", new[] { "也可以输入 50%、85 毫米、36 磅；↑ ↓ 键每次 0.1 厘米", "Also 50%, 85 mm or 36 pt; Up and Down step 0.1 cm" } },
             { "shapesize.skipped", new[] {
@@ -264,6 +283,34 @@ namespace PptSelectionExport
             { "font.more", new[] { "更多字体设置…", "More Font Settings…" } },
             { "font.select", new[] { "请先选中文字、文本框、形状或表格。", "Select text, a text box, a shape or a table first." } },
             { "fontsize.label", new[] { "字号", "Size" } },
+            { "globalfont.label", new[] { "全局字体", "All Fonts" } },
+            { "globalfont.tip", new[] { "全局字体", "Presentation Fonts" } },
+            { "globalfont.super", new[] {
+                "给演示文稿统一设置西文字体和中文字体，可以选第几页到第几页（比如跳过标题页和结尾页）。选全部页时，主题的标题和正文字体也换成它们，母版、版式和备注里的文字一起改，之后新加的文字也用它们；只选一部分页时，主题和母版不变，只改这些页和它们备注里的文字。组合、表格和 SmartArt 里的文字也会改；符号字体和公式字体不变，图表保留自己的字体。一次 Ctrl+Z 撤销。",
+                "One Latin font and one Chinese font for the presentation, from one slide to another (to leave out the title and closing slides, say). For all the slides the theme's heading and body fonts become them, the masters, layouts and notes change too, and new text takes them as well; for some of the slides the theme and masters stay and only the text of those slides and their notes changes. Text in groups, tables and SmartArt changes too; symbol and maths fonts stay, and charts keep their own fonts. One Ctrl+Z undoes it." } },
+            { "globalfont.title", new[] { "全局字体", "Presentation fonts" } },
+            { "globalfont.latin", new[] { "西文字体", "Latin text font" } },
+            { "globalfont.asian", new[] { "中文字体", "Asian text font" } },
+            { "globalfont.cue", new[] { "输入或选择字体", "Type or choose a font" } },
+            { "globalfont.nomatch", new[] { "没有装这个字体（输入的名字照样能用）", "Not installed (the name typed can still be used)" } },
+            { "globalfont.range", new[] { "幻灯片", "Slides" } },
+            { "globalfont.to", new[] { "到", "to" } },
+            { "globalfont.count", new[] { "页（共 {0} 页）", "(of {0})" } },
+            { "globalfont.first", new[] { "从第几页", "First slide" } },
+            { "globalfont.last", new[] { "到第几页", "Last slide" } },
+            { "globalfont.hint.all", new[] { "全部页：连同主题、母版和备注一起改", "All slides: the theme, masters and notes too" } },
+            { "globalfont.hint.some", new[] { "只改第 {0}–{1} 页和它们的备注，主题和母版不变", "Only slides {0}–{1} and their notes; the theme stays" } },
+            { "globalfont.hint.one", new[] { "只改第 {0} 页和它的备注，主题和母版不变", "Only slide {0} and its notes; the theme stays" } },
+            { "globalfont.invalid", new[] { "请输入 1 到 {0} 的页码，前一个不能大于后一个", "Enter slides from 1 to {0}, the first not after the last" } },
+            { "globalfont.nopres", new[] { "请先打开一个演示文稿。", "Open a presentation first." } },
+            { "fontstep.grow", new[] { "增大字号", "Increase Font Size" } },
+            { "fontstep.shrink", new[] { "减小字号", "Decrease Font Size" } },
+            { "fontstep.grow.super", new[] {
+                "选中的文字大一号，和 PowerPoint 字号列表的下一档一样（8 到 96 磅，再往上每次大十分之一）。可以选中一段文字、文本框、形状、表格或组合；字号不一样的文字各自大一号。",
+                "Makes the selected text one size larger: the next size in PowerPoint's list (8 to 96 pt; above that a tenth larger each time). Select some text, text boxes, shapes, tables or groups; text of different sizes each grows from its own size." } },
+            { "fontstep.shrink.super", new[] {
+                "选中的文字小一号，和 PowerPoint 字号列表的上一档一样（96 到 8 磅，8 磅以下每次小 1 磅，最小 1 磅）。可以选中一段文字、文本框、形状、表格或组合；字号不一样的文字各自小一号。",
+                "Makes the selected text one size smaller: the previous size in PowerPoint's list (96 down to 8 pt; below that a point at a time, down to 1 pt). Select some text, text boxes, shapes, tables or groups; text of different sizes each shrinks from its own size." } },
             { "fontsize.super", new[] {
                 "设置选中文字的字号（磅）：点数字立即生效。只改大小，粗细、颜色等其他格式不变。列表里没有想要的数值时，点“其他字号…”自己输入。",
                 "Sets the size of the selected text, in points: click a number to apply it. Only the size changes; bold, color and the rest stay as they are. Choose More Sizes… to type a value that is not in the list." } },

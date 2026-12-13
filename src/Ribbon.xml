@@ -116,7 +116,7 @@
                     screentip="{{merge.fragment.label}}" supertip="{{merge.fragment.super}}" />
           </box>
         </group>
-        <!-- fill, outline and text of the selected shapes: three rows of drop-down lists (colours, weight and dashes, cap type) -->
+        <!-- fill and outline of the selected shapes: three rows of drop-down lists (colours, weight and dashes, cap type) -->
         <group id="grpStyle" label="{{grp.style}}" getImage="GetImage">
           <box id="boxStyleColor" boxStyle="horizontal">
             <gallery id="galFill" label="{{style.fill.label}}" getImage="GetImage" columns="12" itemWidth="18" itemHeight="18"
@@ -134,13 +134,6 @@
               <button id="btnOutlineNone" label="{{style.outline.none}}" getImage="GetImage" onAction="OnStyleButton" />
               <button id="btnOutlineMore" label="{{color.more}}" getImage="GetImage" onAction="OnStyleButton" />
               <button id="btnOutlinePick" label="{{style.eyedropper}}" getImage="GetImage" onAction="OnStyleButton" />
-            </gallery>
-            <gallery id="galText" label="{{style.text.label}}" getImage="GetImage" columns="12" itemWidth="18" itemHeight="18"
-                     showItemLabel="false" getItemCount="GetColorCount" getItemID="GetColorId" getItemImage="GetColorImage"
-                     getItemScreentip="GetColorTip" getSelectedItemIndex="GetColorIndex" onAction="OnColorPicked"
-                     screentip="{{style.text.tip}}" supertip="{{style.text.super}}">
-              <button id="btnTextMore" label="{{color.more}}" getImage="GetImage" onAction="OnStyleButton" />
-              <button id="btnTextPick" label="{{style.eyedropper}}" getImage="GetImage" onAction="OnStyleButton" />
             </gallery>
           </box>
           <box id="boxStyleLine" boxStyle="horizontal">
@@ -162,24 +155,21 @@
                      screentip="{{style.cap.tip}}" supertip="{{style.cap.super}}" />
           </box>
         </group>
-        <!-- corner radius in points for rectangles of any size; typeface and size of the selected text -->
-        <group id="grpCornersFont" label="{{grp.cornersfont}}" getImage="GetImage">
-          <!-- six small controls, three to a column: corners, size, font, then match, same size, font size.
-               Columns line up on their own; rows of boxes did not, as each row's second control follows the
-               width of its first one (Size has no arrow, so Same sat further left than Match and Font Size). -->
+        <!-- corner radius in points for rectangles of any size; width and height, same size -->
+        <group id="grpShape" label="{{grp.shape}}" getImage="GetImage">
+          <!-- two columns of two: corners and match, then size and same size. Columns line up on their own; rows of
+               boxes did not, as each row's second control follows the width of its first one. -->
           <gallery id="galCornerRadius" label="{{corner.label}}" getImage="GetImage" columns="1" itemWidth="66" itemHeight="18"
                    showItemLabel="true" getItemCount="GetRadiusCount" getItemID="GetRadiusId" getItemImage="GetRadiusImage"
                    getItemLabel="GetRadiusLabel" onAction="OnRadiusPicked"
                    screentip="{{corner.tip}}" supertip="{{corner.super}}">
             <button id="btnRadiusMore" label="{{corner.more}}" onAction="OnCorners" />
           </gallery>
-          <button id="btnShapeSize" label="{{shapesize.label}}" getImage="GetImage" onAction="OnShapeSize"
-                  screentip="{{shapesize.tip}}" supertip="{{shapesize.super}}" />
-          <!-- a drop-down menu so that Office draws its arrow; opening it shows the add-in's own searchable list instead -->
-          <dynamicMenu id="mnuFont" label="{{font.label}}" getImage="GetImage" getContent="GetFontMenu" invalidateContentOnDrop="true"
-                       screentip="{{font.label}}" supertip="{{font.super}}" />
           <button id="btnMatchCorners" label="{{corner.match.label}}" getImage="GetImage" onAction="OnCorners"
                   screentip="{{corner.match.tip}}" supertip="{{corner.match.super}}" />
+          <separator id="sepShape" />
+          <button id="btnShapeSize" label="{{shapesize.label}}" getImage="GetImage" onAction="OnShapeSize"
+                  screentip="{{shapesize.tip}}" supertip="{{shapesize.super}}" />
           <menu id="mnuUnifySize" label="{{unify.label}}" getImage="GetImage" itemSize="normal"
                 screentip="{{unify.tip}}" supertip="{{unify.super}}">
             <button id="btnUnifyBoth" label="{{unify.both}}" getImage="GetImage" onAction="OnUnifySize" />
@@ -189,13 +179,35 @@
             <button id="btnUnifyWidth" label="{{unify.width}}" getImage="GetImage" onAction="OnUnifySize" />
             <button id="btnUnifyHeight" label="{{unify.height}}" getImage="GetImage" onAction="OnUnifySize" />
           </menu>
-          <!-- four columns: Office sizes the cells from the numbers and keeps a minimum width that three columns leave partly empty -->
-          <gallery id="galFontSize" label="{{fontsize.label}}" getImage="GetImage" columns="4"
-                   showItemImage="false" showItemLabel="true" getItemCount="GetFontSizeCount" getItemID="GetFontSizeId"
-                   getItemLabel="GetFontSizeLabel" onAction="OnFontSizePicked"
-                   screentip="{{fontsize.label}}" supertip="{{fontsize.super}}">
-            <button id="btnFontSizeMore" label="{{fontsize.more}}" onAction="OnFontSizeMore" />
+        </group>
+        <!-- the selected text: typeface; size, one size larger or smaller; colour. One column of three rows, the size
+             with its two buttons beside it as in PowerPoint's own Font group; then the fonts of the whole presentation -->
+        <group id="grpText" label="{{grp.text}}" getImage="GetImage">
+          <!-- a drop-down menu so that Office draws its arrow; opening it shows the add-in's own searchable list instead -->
+          <dynamicMenu id="mnuFont" label="{{font.label}}" getImage="GetImage" getContent="GetFontMenu" invalidateContentOnDrop="true"
+                       screentip="{{font.label}}" supertip="{{font.super}}" />
+          <box id="boxFontSize" boxStyle="horizontal">
+            <!-- four columns: Office sizes the cells from the numbers and keeps a minimum width that three columns leave partly empty -->
+            <gallery id="galFontSize" label="{{fontsize.label}}" getImage="GetImage" columns="4"
+                     showItemImage="false" showItemLabel="true" getItemCount="GetFontSizeCount" getItemID="GetFontSizeId"
+                     getItemLabel="GetFontSizeLabel" onAction="OnFontSizePicked"
+                     screentip="{{fontsize.label}}" supertip="{{fontsize.super}}">
+              <button id="btnFontSizeMore" label="{{fontsize.more}}" onAction="OnFontSizeMore" />
+            </gallery>
+            <button id="btnFontGrow" label="{{fontstep.grow}}" showLabel="false" getImage="GetImage" onAction="OnFontStep"
+                    screentip="{{fontstep.grow}}" supertip="{{fontstep.grow.super}}" />
+            <button id="btnFontShrink" label="{{fontstep.shrink}}" showLabel="false" getImage="GetImage" onAction="OnFontStep"
+                    screentip="{{fontstep.shrink}}" supertip="{{fontstep.shrink.super}}" />
+          </box>
+          <gallery id="galText" label="{{style.text.label}}" getImage="GetImage" columns="12" itemWidth="18" itemHeight="18"
+                   showItemLabel="false" getItemCount="GetColorCount" getItemID="GetColorId" getItemImage="GetColorImage"
+                   getItemScreentip="GetColorTip" getSelectedItemIndex="GetColorIndex" onAction="OnColorPicked"
+                   screentip="{{style.text.tip}}" supertip="{{style.text.super}}">
+            <button id="btnTextMore" label="{{color.more}}" getImage="GetImage" onAction="OnStyleButton" />
+            <button id="btnTextPick" label="{{style.eyedropper}}" getImage="GetImage" onAction="OnStyleButton" />
           </gallery>
+          <button id="btnGlobalFonts" label="{{globalfont.label}}" size="large" getImage="GetImage" onAction="OnGlobalFonts"
+                  screentip="{{globalfont.tip}}" supertip="{{globalfont.super}}" />
         </group>
         <!-- rows and columns: lay the selected shapes out as a matrix, or cut one into a matrix of pieces -->
         <group id="grpMatrix" label="{{grp.matrix}}" getImage="GetImage">
@@ -205,7 +217,7 @@
                   screentip="{{matrix.cut.tip}}" supertip="{{matrix.cut.super}}" />
         </group>
         <!-- 3-D: turn objects about their own axes (PowerPoint's own X / Y / Z only do that for X),
-             their thickness, and their height above the ground; three to a column like Shape & Font -->
+             their thickness, and their height above the ground; three to a column -->
         <group id="grpThreeD" label="{{grp.threed}}" getImage="GetImage">
           <!-- each axis: a button for one way and one for the other, then its name (icons first, words after,
                as everywhere else). Columns of three line up: left / up / anticlockwise, the other ways, the names -->

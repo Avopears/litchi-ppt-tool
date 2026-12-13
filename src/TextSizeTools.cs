@@ -16,7 +16,7 @@ namespace PptSelectionExport
         private sealed class Change
         {
             public Office.Font2 Font;
-            public float Original;
+            public float Original, Size;
         }
 
         /// <summary>Apply only the point size. False means the selection needs PowerPoint's own font command.</summary>
@@ -28,16 +28,66 @@ namespace PptSelectionExport
             {
                 float original = font.Size;
                 if (original <= 0f) return false;
-                if (original != points) changes.Add(new Change { Font = font, Original = original });
+                if (original != points) changes.Add(new Change { Font = font, Original = original, Size = points });
                 return true;
             });
             if (!supported) return false;
-            if (changes.Count == 0) return true;
+            Write(changes, startUndo);
+            return true;
+        }
+
+        /// <summary>
+        /// Increase or Decrease Font Size: every piece of the selected text one size up or down from its
+        /// own size, as PowerPoint's own buttons do. False means the selection needs PowerPoint's own command.
+        /// </summary>
+        public static bool TryStep(PowerPoint.Selection selection, bool up, Action startUndo)
+        {
+            var changes = new List<Change>();
+            bool supported = TextSelection.VisitFonts(selection, delegate(Office.Font2 font)
+            {
+                float original = font.Size;
+                if (original <= 0f) return false;
+                float size = Step(original, up);
+                if (size != original) changes.Add(new Change { Font = font, Original = original, Size = size });
+                return true;
+            });
+            if (!supported) return false;
+            Write(changes, startUndo);
+            return true;
+        }
+
+        /// <summary>
+        /// The next size up or down: the next one in the list (8 to 96 points); below it a point at a time,
+        /// down to 1; above it a tenth larger or smaller, in whole points, up to 4000.
+        /// </summary>
+        public static float Step(float size, bool up)
+        {
+            const float near = 0.05f;
+            float least = Sizes[0], most = Sizes[Sizes.Length - 1];
+            if (up)
+            {
+                if (size < least - near) return Math.Min(least, (float)Math.Floor(size + near) + 1);
+                foreach (float s in Sizes) if (s > size + near) return s;
+                return Math.Min(MaxSize, Math.Max((float)Math.Floor(size) + 1, (float)Math.Round(size * 1.1)));
+            }
+            if (size > most + near)
+            {
+                float smaller = Math.Min((float)Math.Ceiling(size) - 1, (float)Math.Round(size / 1.1));
+                return Math.Max(most, smaller);
+            }
+            for (int i = Sizes.Length - 1; i >= 0; i--) if (Sizes[i] < size - near) return Sizes[i];
+            return Math.Max(MinSize, (float)Math.Ceiling(size - near) - 1);
+        }
+
+        /// <summary>Writes the sizes as one undo step; on an error the fonts already changed go back.</summary>
+        private static void Write(List<Change> changes, Action startUndo)
+        {
+            if (changes.Count == 0) return;
             if (startUndo != null) startUndo();
             int written = 0;
             try
             {
-                for (; written < changes.Count; written++) changes[written].Font.Size = points;
+                for (; written < changes.Count; written++) changes[written].Font.Size = changes[written].Size;
             }
             catch
             {
@@ -48,7 +98,6 @@ namespace PptSelectionExport
                 }
                 throw;
             }
-            return true;
         }
 
         /// <summary>The size all of the selected text has, or NaN when it varies or cannot be read.</summary>

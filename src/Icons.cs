@@ -134,6 +134,36 @@ namespace PptSelectionExport
             return bmp;
         }
 
+        /// <summary>"Presentation Fonts": two slides, one behind the other, the front one with a red A and a dark 中 drawn in strokes.</summary>
+        public static Bitmap GlobalFonts()
+        {
+            Graphics g; float s;
+            Bitmap bmp = Canvas(32, out g, out s);
+            using (g)
+            {
+                using (var edge = new Pen(Color.FromArgb(120, 120, 120), 1f))
+                {
+                    g.FillRectangle(Brushes.White, 6.5f, 3.5f, 24f, 17f);
+                    g.DrawRectangle(edge, 6.5f, 3.5f, 24f, 17f);
+                    g.FillRectangle(Brushes.White, 1.5f, 9.5f, 24f, 18f);
+                    g.DrawRectangle(edge, 1.5f, 9.5f, 24f, 18f);
+                }
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var red = new Pen(AlignRed, 2f) { LineJoin = LineJoin.Miter })
+                {
+                    g.DrawLines(red, new[] { new PointF(4.5f, 24.5f), new PointF(8.75f, 13f), new PointF(13f, 24.5f) });
+                    g.DrawLine(red, 6.4f, 20.6f, 11.1f, 20.6f);
+                }
+                g.SmoothingMode = SmoothingMode.None;
+                using (var dark = new Pen(Color.FromArgb(68, 68, 68), 2f))
+                {
+                    g.DrawRectangle(dark, 15.5f, 15.5f, 7f, 5f);       // 中: the box
+                    g.DrawLine(dark, 19f, 12.5f, 19f, 25.5f);          // and the stroke through it
+                }
+            }
+            return bmp;
+        }
+
         public static Bitmap Slim()
         {
             Graphics g; float s;
@@ -474,6 +504,34 @@ namespace PptSelectionExport
                 using (var b = new SolidBrush(fill)) g.FillRectangle(b, bar);
                 if (fill.GetBrightness() > 0.8f)
                     using (var pen = new Pen(Color.FromArgb(140, 140, 140), 1f)) g.DrawRectangle(pen, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
+            }
+            return bmp;
+        }
+
+        /// <summary>Increase / Decrease Font Size: the same dark A, with a red arrowhead up or down at its top right.</summary>
+        public static Bitmap FontStep(bool up, int logical)
+        {
+            int px = (int)Math.Round(logical * Scale);
+            float u = px / 16f;
+            var bmp = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                // the A, its feet on the bottom line: the same for both, only the arrowhead tells them apart
+                const float left = 0.8f, right = 10.6f, top = 2.2f, bottom = 15f;
+                float bar = top + (bottom - top) * 0.62f, mid = (left + right) / 2;
+                float lean = (mid - left) / (bottom - top);
+                using (var pen = new Pen(Color.FromArgb(68, 68, 68), 2f * u) { LineJoin = LineJoin.Miter, StartCap = LineCap.Flat, EndCap = LineCap.Flat })
+                {
+                    g.DrawLines(pen, new[] { new PointF(left * u, bottom * u), new PointF(mid * u, top * u), new PointF(right * u, bottom * u) });
+                    float inset = (bar - top) * lean;
+                    g.DrawLine(pen, (mid - inset) * u, bar * u, (mid + inset) * u, bar * u);
+                }
+                // the arrowhead
+                PointF[] head = up
+                    ? new[] { new PointF(10.6f * u, 6.2f * u), new PointF(15.6f * u, 6.2f * u), new PointF(13.1f * u, 2.2f * u) }
+                    : new[] { new PointF(10.6f * u, 2.6f * u), new PointF(15.6f * u, 2.6f * u), new PointF(13.1f * u, 6.6f * u) };
+                using (var red = new SolidBrush(AlignRed)) g.FillPolygon(red, head);
             }
             return bmp;
         }

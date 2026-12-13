@@ -130,7 +130,7 @@ namespace PptSelectionExport
         private static bool Same(string a, string b) { return a.Length > 0 && string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
 
         /// <summary>The fonts whose name (in either language) contains the query: exact matches first, then those starting with it.</summary>
-        private static List<TypefaceName> Filter(TypefaceName[] names, string query)
+        internal static List<TypefaceName> Filter(TypefaceName[] names, string query)
         {
             var exact = new List<TypefaceName>();
             var prefixes = new List<TypefaceName>();

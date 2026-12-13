@@ -18,9 +18,9 @@ function Find-Pia([string]$name) {
 $out = Join-Path $root 'tests\out'
 New-Item -ItemType Directory -Force $out | Out-Null
 $exe = Join-Path $out 'TestHarness.exe'
-$core = 'Strings.cs', 'SvgTools.cs', 'SvgPdfFix.cs', 'PdfCropper.cs', 'Exporter.cs', 'PictureSources.cs', 'PdfPictures.cs', 'Aligner.cs', 'ShapeTools.cs', 'StyleTools.cs', 'CornerTools.cs', 'ShapeSizeTools.cs', 'ThreeDTools.cs', 'TextSizeTools.cs', 'TextFontTools.cs', 'FontCatalog.cs', 'LineCaps.cs', 'MatrixTools.cs', 'Slimmer.cs', 'SlideResizer.cs', 'ColorPicker.cs', 'Settings.cs', 'Symbols.cs', 'SymbolCatalog.cs', 'SymbolInserter.cs', 'Icons.cs', 'Avocado.cs', 'Eyedropper.cs' |
+$core = 'Strings.cs', 'SvgTools.cs', 'SvgPdfFix.cs', 'PdfCropper.cs', 'Exporter.cs', 'PictureSources.cs', 'PdfPictures.cs', 'Aligner.cs', 'ShapeTools.cs', 'StyleTools.cs', 'CornerTools.cs', 'ShapeSizeTools.cs', 'ThreeDTools.cs', 'TextSizeTools.cs', 'TextFontTools.cs', 'FontCatalog.cs', 'LineCaps.cs', 'MatrixTools.cs', 'Slimmer.cs', 'SlideResizer.cs', 'ColorPicker.cs', 'Settings.cs', 'Symbols.cs', 'SymbolCatalog.cs', 'SymbolInserter.cs', 'Icons.cs', 'Avocado.cs', 'Eyedropper.cs', 'MatrixDialog.cs', 'SlimDialog.cs', 'ShapeSizeDialog.cs', 'GlobalFonts.cs', 'TypefacePicker.cs', 'RibbonPopup.cs', 'ButtonHighlight.cs' |
     ForEach-Object { Join-Path $root "src\$_" }
-$tests = 'TestHarness.cs', 'PictureTests.cs', 'SvgPictureTests.cs', 'AlignTests.cs', 'ShapeToolsTests.cs', 'StyleTests.cs', 'CornerTests.cs', 'ShapeSizeTests.cs', 'ThreeDTests.cs', 'TextSizeTests.cs', 'TextFontTests.cs', 'TextColorTests.cs', 'CapTests.cs', 'MatrixTests.cs', 'ResizeTests.cs', 'SlimTests.cs', 'SymbolTests.cs' | ForEach-Object { Join-Path $root "tests\$_" }
+$tests = 'TestHarness.cs', 'PictureTests.cs', 'SvgPictureTests.cs', 'AlignTests.cs', 'ShapeToolsTests.cs', 'StyleTests.cs', 'CornerTests.cs', 'ShapeSizeTests.cs', 'ThreeDTests.cs', 'TextSizeTests.cs', 'TextFontTests.cs', 'GlobalFontTests.cs', 'TextColorTests.cs', 'CapTests.cs', 'MatrixTests.cs', 'ResizeTests.cs', 'SlimTests.cs', 'SymbolTests.cs' | ForEach-Object { Join-Path $root "tests\$_" }
 
 & $csc /nologo /codepage:65001 /target:exe "/out:$exe" "/link:$(Find-Pia 'Microsoft.Office.Interop.PowerPoint')" "/link:$(Find-Pia 'office')" `
     /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll /r:System.IO.Compression.dll $core $tests

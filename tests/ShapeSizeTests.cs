@@ -128,6 +128,71 @@ namespace PptSelectionExport
                     one.Delete(); two.Delete();
                 }
 
+                // ---- the Width and Height window with several shapes: a size typed goes to all of them (only
+                //      the side typed); the buttons under the fields have the others match the first one at once
+                {
+                    var model = sh.AddShape(rect, 10, 300, 100, 50);
+                    var wide = sh.AddShape(rect, 150, 300, 200, 40);
+                    var tall = sh.AddShape(rect, 400, 300, 30, 120);
+                    var sel = new ShapeSizeSelection(R(new[] { model, wide, tall }));
+                    float cm5 = (float)(5 * 72 / 2.54);
+                    // opens the window as the ribbon does, types or presses buttons, presses OK; false when OK would be refused
+                    Func<ShapeSizeSelection, bool, Action<ShapeSizeForm>, bool> Window = (shapes, locked, doing) =>
+                    {
+                        shapes.Restore();
+                        entries = 0;
+                        using (var form = new ShapeSizeForm(shapes, new Settings { ShapeLockRatio = locked }, null))
+                        {
+                            if (doing != null) doing(form);
+                            SizeEntry w, h;
+                            bool keep, lead;
+                            if (!form.TryGet(out w, out h, out keep, out lead)) return false;
+                            shapes.Resize(w, h, keep, lead, undo);
+                        }
+                        return true;
+                    };
+                    Func<string> Sizes = () => model.Width + "x" + model.Height + ", " + wide.Width + "x" + wide.Height + ", " + tall.Width + "x" + tall.Height;
+                    Func<bool> Untouched = () => Is(model, 10, 300, 100, 50) && Is(wide, 150, 300, 200, 40) && Is(tall, 400, 300, 30, 120);
+
+                    Check("window, several, OK alone: nothing changes, no undo step",
+                        Window(sel, false, null) && Untouched() && entries == 0, Sizes());
+                    Check("window, several, not locked, 5 cm typed as the width: widths 5 cm, heights stay",
+                        Window(sel, false, f => f.TypeInto(true, "5")) && Is(model, 10, 300, cm5, 50) && Is(wide, 150, 300, cm5, 40) && Is(tall, 400, 300, cm5, 120), Sizes());
+                    Check("window, several, locked, 5 cm typed as the height: heights 5 cm, each keeping its proportions",
+                        Window(sel, true, f => f.TypeInto(false, "5")) && Is(model, 10, 300, cm5 * 2, cm5) && Is(wide, 150, 300, cm5 * 5, cm5) && Is(tall, 400, 300, cm5 / 4, cm5), Sizes());
+                    Check("window, several, Same Size: all as large as the first, proportions or not, one undo step",
+                        Window(sel, true, f => f.PressSameSize()) && Is(model, 10, 300, 100, 50) && Is(wide, 150, 300, 100, 50) && Is(tall, 400, 300, 100, 50) && entries == 1, Sizes());
+                    Check("window, several, locked, Same Width: all as wide as the first, each keeping its proportions",
+                        Window(sel, true, f => f.PressSameWidth()) && Is(model, 10, 300, 100, 50) && Is(wide, 150, 300, 100, 20) && Is(tall, 400, 300, 100, 400), Sizes());
+                    Check("window, several, not locked, Same Width: all as wide as the first, heights stay",
+                        Window(sel, false, f => f.PressSameWidth()) && Is(wide, 150, 300, 100, 40) && Is(tall, 400, 300, 100, 120), Sizes());
+                    Check("window, several, locked, Same Height: all as high as the first, each keeping its proportions",
+                        Window(sel, true, f => f.PressSameHeight()) && Is(model, 10, 300, 100, 50) && Is(wide, 150, 300, 250, 50) && Is(tall, 400, 300, 12.5f, 50), Sizes());
+                    Check("window, several, not locked, Same Height: all as high as the first, widths stay",
+                        Window(sel, false, f => f.PressSameHeight()) && Is(wide, 150, 300, 200, 50) && Is(tall, 400, 300, 30, 50), Sizes());
+                    Check("window, several, Same Width, then Lock Proportions let go: heights stay",
+                        Window(sel, true, f => { f.PressSameWidth(); f.PressLock(); }) && Is(wide, 150, 300, 100, 40) && Is(tall, 400, 300, 100, 120), Sizes());
+                    Check("window, several, Same Width pressed twice: let go, nothing changes",
+                        Window(sel, true, f => { f.PressSameWidth(); f.PressSameWidth(); }) && Untouched() && entries == 0, Sizes());
+                    Check("window, several, Same Size, then 5 cm typed as the width: the typing counts, heights stay",
+                        Window(sel, false, f => { f.PressSameSize(); f.TypeInto(true, "5"); }) && Is(wide, 150, 300, cm5, 40) && Is(tall, 400, 300, cm5, 120), Sizes());
+                    Check("window, several, 5 cm typed, then Same Height: the button counts, the width typed is gone",
+                        Window(sel, true, f => { f.TypeInto(true, "5"); f.PressSameHeight(); }) && Is(model, 10, 300, 100, 50) && Is(wide, 150, 300, 250, 50) && Is(tall, 400, 300, 12.5f, 50), Sizes());
+
+                    sel.Restore();                      // before the next selection takes the frames as they are
+                    var alone = new ShapeSizeSelection(R(new[] { wide }));
+                    Check("window, one shape, OK alone: nothing changes, no undo step",
+                        Window(alone, false, null) && Is(wide, 150, 300, 200, 40) && entries == 0 && !alone.Changed, Sizes());
+
+                    var line = sh.AddLine(10, 500, 110, 500);
+                    var afterLine = new ShapeSizeSelection(R(new[] { line, wide, tall }));
+                    Check("window, a straight line first, Same Size: its width for all, heights stay",
+                        Window(afterLine, false, f => f.PressSameSize()) && Is(wide, 150, 300, 100, 40) && Is(tall, 400, 300, 100, 120) && line.Height == 0, Sizes());
+                    afterLine.Restore();
+                    Check("Cancel after the window: every shape as it was", Untouched(), Sizes());
+                    model.Delete(); wide.Delete(); tall.Delete(); line.Delete();
+                }
+
                 // ---- typing a size
                 SizeEntry e;
                 Check("typed sizes: cm, mm, pt, in, %",

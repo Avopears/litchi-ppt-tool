@@ -15,8 +15,8 @@ using PowerPoint = Microsoft.Office.Interop.PowerPoint;
 [assembly: AssemblyTitle("PptSelectionExport")]
 [assembly: AssemblyDescription("PowerPoint add-in: export the selected objects as PDF / SVG / PNG / JPG, and align, rotate, merge or restyle them")]
 [assembly: AssemblyProduct("Litchi PPT Tool")]
-[assembly: AssemblyVersion("1.12.9.0")]
-[assembly: AssemblyFileVersion("1.12.9.0")]
+[assembly: AssemblyVersion("1.12.10.0")]
+[assembly: AssemblyFileVersion("1.12.10.0")]
 [assembly: ComVisible(false)]
 
 namespace PptSelectionExport
@@ -128,6 +128,7 @@ namespace PptSelectionExport
                     case "btnSvg": bmp = Icons.Document("SVG", Color.FromArgb(234, 138, 20)); break;
                     case "btnImage": bmp = Icons.Document("PNG", Color.FromArgb(30, 136, 90)); break;
                     case "btnSlim": bmp = Icons.Slim(); break;
+                    case "btnGlobalFonts": bmp = Icons.GlobalFonts(); break;
                     case "grpAbout":
                     case "btnAbout": bmp = Icons.About(); break;
                     case "grpLibrary":
@@ -139,7 +140,8 @@ namespace PptSelectionExport
                     case "btnMatrixLayout": bmp = Icons.MatrixLayoutGlyph(16); break;
                     case "btnMatrixCut": bmp = Icons.MatrixCutGlyph(16); break;
                     case "grpMatrix": bmp = Icons.MatrixLayoutGlyph(32); break;
-                    case "grpCornersFont": bmp = Icons.MatchCorners(32); break;
+                    case "grpShape": bmp = Icons.MatchCorners(32); break;
+                    case "grpText": bmp = Icons.TextColor(_settings.TextColor, 32); break;
                     case "btnMatchCorners": bmp = Icons.MatchCorners(16); break;
                     case "mnuFont": bmp = Icons.FontGlyph(false, 16); break;
                     case "galFontSize": bmp = Icons.FontGlyph(true, 16); break;
@@ -191,6 +193,8 @@ namespace PptSelectionExport
                     case "btnFillPick":
                     case "btnOutlinePick":
                     case "btnTextPick": bmp = Icons.Eyedropper(16); break;
+                    case "btnFontGrow": bmp = Icons.FontStep(true, 16); break;
+                    case "btnFontShrink": bmp = Icons.FontStep(false, 16); break;
                     case "grpStyle": bmp = Icons.StyleColor(false, _settings.FillColor, 32); break;
                     default:
                         Color c;
@@ -1004,6 +1008,69 @@ namespace PptSelectionExport
             }
         }
 
+        /// <summary>
+        /// Increase and Decrease Font Size (under Text): every piece of the selected text one size up or
+        /// down from its own, as one undo step; charts and SmartArt get PowerPoint's own command.
+        /// </summary>
+        public void OnFontStep(Office.IRibbonControl control)
+        {
+            bool up = control.Id == "btnFontGrow";
+            string title = up ? "fontstep.grow" : "fontstep.shrink";
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.Selection selection = null;
+                try { selection = _app.ActiveWindow.Selection; }
+                catch (COMException) { }
+                TextSelection.Target target = selection != null ? TextSelection.Classify(_app, selection) : TextSelection.Target.None;
+                if (target == TextSelection.Target.None) { Info(owner, Strings.T("font.select"), title); return; }
+                if (target == TextSelection.Target.Text && TextSizeTools.TryStep(selection, up, StartUndoEntry)) return;
+                string command = up ? "FontSizeIncrease" : "FontSizeDecrease";
+                try
+                {
+                    if (_app.CommandBars.GetEnabledMso(command)) _app.CommandBars.ExecuteMso(command);
+                }
+                catch (COMException) { }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T(title), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>
+        /// Presentation Fonts: a window with a Latin font, a Chinese font and which slides; they become the fonts of
+        /// the text of those slides (with all of them, of the theme, masters and layouts too), as one undo step.
+        /// </summary>
+        public void OnGlobalFonts(Office.IRibbonControl control)
+        {
+            IWin32Window owner = Owner();
+            try
+            {
+                PowerPoint.Presentation pres = null;
+                try { if (_app.Presentations.Count > 0) pres = _app.ActivePresentation; }
+                catch (COMException) { }
+                if (pres == null) { Info(owner, Strings.T("globalfont.nopres"), "globalfont.title"); return; }
+                string latin, eastAsian;
+                GlobalFonts.Current(pres, out latin, out eastAsian);
+                TypefaceName[] installed = null;
+                try { installed = _fontCatalog.GetNamesAsync().Result; }
+                catch (AggregateException) { }      // the lists are then empty; a name can still be typed
+                using (var dlg = new GlobalFontForm(installed, latin, eastAsian, pres.Slides.Count, owner))   // the slides as they are now
+                {
+                    if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+                    Cursor before = Cursor.Current;
+                    Cursor.Current = Cursors.WaitCursor;
+                    try { GlobalFonts.Apply(pres, dlg.Latin, dlg.EastAsian, dlg.First, dlg.Last, GlobalFonts.KeepFor(installed), StartUndoEntry); }
+                    finally { Cursor.Current = before; }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner, Strings.T("msg.shape.failed", ex.Message), Strings.T("globalfont.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         // ------------------------------------------------------------ matrix layout, matrix cut
 
         /// <summary>
@@ -1696,7 +1763,7 @@ namespace PptSelectionExport
                 }
             }
             _settings.Save();
-            RefreshStyle("galFill", "galOutline", "galText");      // all: the recent colours are shared
+            RefreshStyle("galFill", "galOutline", "galText", "grpText");      // all: the recent colours are shared; the Text group shows its colour when folded
         }
 
         /// <summary>Colours the selected text (or all text of the selected shapes) as one undo step; false when nothing was coloured.</summary>

@@ -55,6 +55,8 @@ namespace PptSelectionExport
     internal sealed class FlatButton : Control
     {
         public bool Primary;
+        /// <summary>A toggle that is on: a light accent fill and accent text, quieter than <see cref="Primary"/>.</summary>
+        public bool Selected;
         /// <summary>Drawn in place of the text, which stays the button's name for screen readers.</summary>
         public Image Icon;
         private bool _hover, _down;
@@ -101,6 +103,11 @@ namespace PptSelectionExport
             {
                 fill = _down ? Look.AccentPressed : _hover ? Look.AccentHover : Look.Accent;
                 text = Color.White; border = fill;
+            }
+            else if (Selected)
+            {
+                fill = _down ? Color.FromArgb(246, 212, 202) : _hover ? Color.FromArgb(250, 226, 218) : Color.FromArgb(252, 238, 233);
+                text = Look.AccentPressed; border = Look.Accent;
             }
             else
             {
@@ -266,9 +273,30 @@ namespace PptSelectionExport
         /// <summary>A magnifying glass in front of the text, for a search field.</summary>
         public bool SearchGlyph { get { return _searchGlyph; } set { _searchGlyph = value; Place(); Invalidate(); } }
 
+        private bool _dropArrow;
+
+        /// <summary>A ▾ at the right end, for a field with a list to choose from: a click on it raises <see cref="ArrowClick"/>.</summary>
+        public bool DropArrow { get { return _dropArrow; } set { _dropArrow = value; Place(); Invalidate(); } }
+
+        public event EventHandler ArrowClick;
+
+        private int ArrowWidth { get { return _dropArrow ? Look.S(28) : 0; } }
+
         protected override void OnFontChanged(EventArgs e) { Box.Font = Font; Place(); base.OnFontChanged(e); }
         protected override void OnResize(EventArgs e) { Place(); base.OnResize(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { Box.Focus(); Box.SelectAll(); base.OnMouseDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            Box.Focus();
+            if (_dropArrow && e.X >= Width - ArrowWidth) { if (ArrowClick != null) ArrowClick(this, EventArgs.Empty); }
+            else Box.SelectAll();
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            Cursor = _dropArrow && e.X >= Width - ArrowWidth ? Cursors.Default : Cursors.IBeam;
+            base.OnMouseMove(e);
+        }
 
         private int PrefixWidth
         {
@@ -286,7 +314,7 @@ namespace PptSelectionExport
             int h = Math.Min(Height - 4, TextRenderer.MeasureText("Ayg国", Box.Font).Height + Look.S(1));
             Box.AutoSize = false;
             int x = pad + PrefixWidth;
-            Box.SetBounds(x, (Height - h) / 2, Math.Max(10, Width - x - pad), h);
+            Box.SetBounds(x, (Height - h) / 2, Math.Max(10, Width - x - pad - ArrowWidth), h);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -313,6 +341,12 @@ namespace PptSelectionExport
             else if (_prefix.Length > 0)
                 TextRenderer.DrawText(g, _prefix, Font, new Rectangle(Look.S(9), 0, PrefixWidth, Height), Look.TextSoft,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            if (_dropArrow)
+            {
+                float cx = Width - ArrowWidth / 2f - Look.S(2), cy = Height / 2f, d = Look.S(4);
+                using (var pen = new Pen(Look.TextSoft, Math.Max(1.2f, Look.Scale * 1.4f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    g.DrawLines(pen, new[] { new PointF(cx - d, cy - d / 2), new PointF(cx, cy + d / 2), new PointF(cx + d, cy - d / 2) });
+            }
         }
     }
 

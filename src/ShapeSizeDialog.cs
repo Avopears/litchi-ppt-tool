@@ -12,16 +12,30 @@ namespace PptSelectionExport
     /// so with several shapes selected changing only the width leaves each one's height. With the
     /// proportions locked the field typed in last leads and each shape keeps its own proportions;
     /// the other field shows what the first shape gets. A percentage scales each shape by itself.
+    /// With several shapes four buttons stand under the fields, each doing its part at once: Same
+    /// Width and Same Height give the others the first one's width or height (the other side
+    /// following each one's proportions when they are locked, staying as it is when not), Same Size
+    /// both sides whatever the proportions, and Lock Proportions stands in for the check box. A
+    /// button pressed again lets go; typing a size instead puts aside what a button did.
     /// </summary>
     internal sealed class ShapeSizeForm : LitchiForm
     {
-        private const int W = 440, H = 318;
+        private const int W = 440, H = 318, ManyExtra = 46;
         private const int FieldTop = 110, Field = 150, Cross = 32, LockTop = 162, HintTop = 204;
+        private const int GridTop = 160, GridStep = 40, ButtonH = 32;
+
+        /// <summary>What a button under the fields has the others take from the first shape.</summary>
+        private enum Match { None, Width, Height, Size }
 
         private readonly ShapeSizeSelection _shapes;
         private readonly FieldBox _width = new FieldBox(), _height = new FieldBox();
         private readonly CheckLine _lock = new CheckLine();
         private readonly FlatButton _ok = new FlatButton(), _cancel = new FlatButton();
+        /// <summary>Several shapes: the buttons under the fields.</summary>
+        private readonly FlatButton _sameWidth = new FlatButton(), _sameHeight = new FlatButton(), _sameSize = new FlatButton(), _lockButton = new FlatButton();
+        private readonly ToolTip _tips = new ToolTip();
+        private readonly bool _many;
+        private Match _match = Match.None;
         private readonly string _widthStart, _heightStart;
         /// <summary>What the fields show for values put there by the program, so that a rounded 8.47 stays the 8.4667 it stands for.</summary>
         private readonly Dictionary<string, double> _exact = new Dictionary<string, double>();
@@ -36,6 +50,7 @@ namespace PptSelectionExport
             : base(Strings.T("shapesize.title"), owner)
         {
             _shapes = shapes;
+            _many = shapes.Count > 1;
             _widthStart = Put(_width, shapes.FirstWidth);
             _heightStart = Put(_height, shapes.FirstHeight);
             _width.Box.MaxLength = _height.Box.MaxLength = 12;
@@ -47,17 +62,70 @@ namespace PptSelectionExport
             _height.Box.KeyDown += delegate(object s, KeyEventArgs e) { Step(_height, e); };
             _lock.Text = Strings.T("shapesize.lock");
             _lock.Checked = settings.ShapeLockRatio;
-            _lock.CheckedChanged += delegate { Follow(); Changed(); };
+            _lock.CheckedChanged += delegate { ShowButtons(); Follow(); Changed(); };
+            _sameWidth.Text = Strings.T("shapesize.same.width");
+            _sameHeight.Text = Strings.T("shapesize.same.height");
+            _sameSize.Text = Strings.T("shapesize.same.size");
+            _lockButton.Text = Strings.T("shapesize.lock.short");
+            _sameWidth.Click += delegate { Press(Match.Width); };
+            _sameHeight.Click += delegate { Press(Match.Height); };
+            _sameSize.Click += delegate { Press(Match.Size); };
+            _lockButton.Click += delegate { _lock.Checked = !_lock.Checked; };
+            _tips.SetToolTip(_sameWidth, Strings.T("shapesize.same.width.tip"));
+            _tips.SetToolTip(_sameHeight, Strings.T("shapesize.same.height.tip"));
+            _tips.SetToolTip(_sameSize, Strings.T("shapesize.same.size.tip"));
+            _tips.SetToolTip(_lockButton, Strings.T("shapesize.lock"));
+            foreach (FlatButton b in new[] { _sameWidth, _sameHeight, _sameSize, _lockButton }) { b.Visible = _many; b.BackColor = Color.White; }
+            _lock.Visible = !_many;             // the Lock Proportions button stands in for it
+            ShowButtons();
             _ok.Primary = true;
             _ok.Text = Strings.T("picker.ok");
             _ok.Click += delegate { Accept(); };
             _cancel.Text = Strings.T("picker.cancel");
             _cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
-            Controls.AddRange(new Control[] { _width, _height, _lock, _cancel, _ok });
+            Controls.AddRange(new Control[] { _width, _height, _lock, _sameWidth, _sameHeight, _lockButton, _sameSize, _cancel, _ok });
         }
 
         /// <summary>Whether the proportions were locked when the window closed (to remember).</summary>
         public bool KeepRatio { get { return _lock.Checked; } }
+
+        /// <summary>The buttons under the fields, pressed as the user would (for the tests).</summary>
+        internal void PressSameWidth() { Press(Match.Width); }
+        internal void PressSameHeight() { Press(Match.Height); }
+        internal void PressSameSize() { Press(Match.Size); }
+        internal void PressLock() { _lock.Checked = !_lock.Checked; }
+
+        /// <summary>Types into the width (true) or height field, as the user would (for the tests).</summary>
+        internal void TypeInto(bool width, string text) { (width ? _width : _height).Box.Text = text; }
+
+        /// <summary>
+        /// A button under the fields: the others take that much of the first shape at once (pressed
+        /// again, it lets go). The fields go back to the first shape's size, which it keeps: a button
+        /// is a size of its own, not added to one typed before.
+        /// </summary>
+        private void Press(Match match)
+        {
+            _match = _match == match ? Match.None : match;
+            Put(_width, _shapes.FirstWidth);
+            Put(_height, _shapes.FirstHeight);
+            if (_match == Match.Width) _lead = true;
+            else if (_match == Match.Height) _lead = false;
+            _invalid = false;
+            ShowButtons();
+            Changed();
+        }
+
+        private void ShowButtons()
+        {
+            _sameWidth.Selected = _match == Match.Width;
+            _sameHeight.Selected = _match == Match.Height;
+            _sameSize.Selected = _match == Match.Size;
+            _lockButton.Selected = _lock.Checked;
+            foreach (FlatButton b in new[] { _sameWidth, _sameHeight, _sameSize, _lockButton }) b.Invalidate();
+        }
+
+        /// <summary>A side of the first shape for the others; nothing when it has none (a straight line).</summary>
+        private static SizeEntry Same(double points) { return points > 0 ? SizeEntry.Points(points) : SizeEntry.None; }
 
         // ------------------------------------------------------------ values
 
@@ -87,6 +155,13 @@ namespace PptSelectionExport
         {
             keepRatio = _lock.Checked;
             lead = _lead;
+            if (_match != Match.None)
+            {
+                width = _match == Match.Height ? SizeEntry.None : Same(_shapes.FirstWidth);
+                height = _match == Match.Width ? SizeEntry.None : Same(_shapes.FirstHeight);
+                if (_match == Match.Size) keepRatio = false;        // both sides, whatever the proportions
+                return true;
+            }
             bool w = Read(_width, _widthStart, out width), h = Read(_height, _heightStart, out height);
             if (keepRatio) return lead ? w : h;          // the other field only shows what follows
             return w && h;
@@ -95,6 +170,7 @@ namespace PptSelectionExport
         private void Typed(bool inWidth)
         {
             if (_filling) return;
+            if (_match != Match.None) { _match = Match.None; ShowButtons(); }      // typing a size puts the button's aside
             _lead = inWidth;
             if (_invalid) { _invalid = false; Invalidate(); }
             Follow();
@@ -179,7 +255,9 @@ namespace PptSelectionExport
 
         // ------------------------------------------------------------ window
 
-        protected override Size LogicalSize { get { return new Size(W, H); } }
+        protected override Size LogicalSize { get { return new Size(W, H + (_many ? ManyExtra : 0)); } }
+
+        private int HintY { get { return HintTop + (_many ? ManyExtra : 0); } }
 
         protected override void LayoutControls()
         {
@@ -192,6 +270,12 @@ namespace PptSelectionExport
             _height.SetBounds(Look.S(Pad + Field + Cross), Look.S(FieldTop), Look.S(Field), Look.S(34));
             _lock.Font = _fieldFont;
             _lock.SetBounds(Look.S(Pad), Look.S(LockTop), Look.S(W - 2 * Pad), Look.S(26));
+            int right = Pad + Field + Cross;
+            _sameWidth.SetBounds(Look.S(Pad), Look.S(GridTop), Look.S(Field), Look.S(ButtonH));
+            _sameHeight.SetBounds(Look.S(right), Look.S(GridTop), Look.S(Field), Look.S(ButtonH));
+            _lockButton.SetBounds(Look.S(Pad), Look.S(GridTop + GridStep), Look.S(Field), Look.S(ButtonH));
+            _sameSize.SetBounds(Look.S(right), Look.S(GridTop + GridStep), Look.S(Field), Look.S(ButtonH));
+            foreach (FlatButton b in new[] { _sameWidth, _sameHeight, _sameSize, _lockButton }) b.Font = _labelFont;
             _ok.Font = _cancel.Font = _buttonFont;
             PlaceBarButtons(_cancel, _ok, _buttonFont);
         }
@@ -243,10 +327,24 @@ namespace PptSelectionExport
             SizeEntry w, h;
             bool keep, lead;
             bool valid = TryGet(out w, out h, out keep, out lead);
-            if (!valid && _invalid) Draw(g, Strings.T("shapesize.invalid"), _labelFont, Pad, HintTop, Look.Danger);
-            else if (!valid) Draw(g, Strings.T("shapesize.invalid"), _labelFont, Pad, HintTop, Color.FromArgb(150, 150, 150));
-            else Draw(g, Strings.T(_shapes.Count > 1 ? (keep ? "shapesize.hint.many.lock" : "shapesize.hint.many") : "shapesize.hint"), _labelFont, Pad, HintTop, Look.TextSoft);
-            Draw(g, Strings.T("shapesize.note"), _smallFont, Pad, HintTop + 26, Color.FromArgb(150, 150, 150));
+            if (!valid && _invalid) Draw(g, Strings.T("shapesize.invalid"), _labelFont, Pad, HintY, Look.Danger);
+            else if (!valid) Draw(g, Strings.T("shapesize.invalid"), _labelFont, Pad, HintY, Color.FromArgb(150, 150, 150));
+            else Draw(g, Strings.T(HintKey()), _labelFont, Pad, HintY, Look.TextSoft);
+            Draw(g, Strings.T("shapesize.note"), _smallFont, Pad, HintY + 26, Color.FromArgb(150, 150, 150));
+        }
+
+        /// <summary>What the window does to the shapes, in a line.</summary>
+        private string HintKey()
+        {
+            if (!_many) return "shapesize.hint";
+            bool keep = _lock.Checked;
+            switch (_match)
+            {
+                case Match.Size: return "shapesize.hint.same.size";
+                case Match.Width: return keep ? "shapesize.hint.same.width.lock" : "shapesize.hint.same.width";
+                case Match.Height: return keep ? "shapesize.hint.same.height.lock" : "shapesize.hint.same.height";
+            }
+            return keep ? "shapesize.hint.many.lock" : "shapesize.hint.many";
         }
 
         protected override void Dispose(bool disposing)
@@ -256,6 +354,7 @@ namespace PptSelectionExport
                 if (_watching) HostIdle.Watch(false);
                 _watching = false;
                 foreach (Font f in new[] { _labelFont, _fieldFont, _buttonFont, _smallFont }) if (f != null) f.Dispose();
+                _tips.Dispose();
             }
             base.Dispose(disposing);
         }
